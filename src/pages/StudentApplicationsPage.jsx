@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   FileText,
   ChevronRight,
@@ -86,14 +86,27 @@ const getTimelineState = (status) => ({
 });
 
 export default function StudentApplicationsPage() {
+  const [searchParams] = useSearchParams();
+  const statusParam = searchParams.get('status');
+  const initialFilter =
+    statusParam && (statusParam === 'All' || STATUS_LABELS[statusParam.toUpperCase()])
+      ? statusParam.toUpperCase()
+      : 'All';
+
   const [applications, setApplications] = useState([]);
   const [loadState, setLoadState] = useState('loading');
   const [search, setSearch] = useState('');
-  const [activeFilter, setActiveFilter] = useState('All');
+  const [activeFilter, setActiveFilter] = useState(initialFilter);
   const [expanded, setExpanded] = useState(null);
   const [timelineDetails, setTimelineDetails] = useState({});
   const applicationsRequest = useRef(null);
   const timelineRequests = useRef(new Map());
+
+  useEffect(() => {
+    if (statusParam && (statusParam === 'All' || STATUS_LABELS[statusParam.toUpperCase()])) {
+      setActiveFilter(statusParam.toUpperCase());
+    }
+  }, [statusParam]);
 
   const loadApplications = useCallback(async () => {
     applicationsRequest.current?.abort();

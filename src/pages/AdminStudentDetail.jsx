@@ -16,10 +16,14 @@ import {
   Award,
   Layers,
   ExternalLink,
+  KeyRound,
+  X,
 } from 'lucide-react';
-import { getStudentById } from '../services/api/adminService';
+import { getStudentById, sendStudentPasswordResetEmail } from '../services/api/adminService';
 import EmptyState from '../components/EmptyState';
 import { ProfileSkeleton } from '../components/Skeleton';
+import LoadingSpinner from '../components/LoadingSpinner';
+import { toastSuccess, toastError } from '../utils/toast';
 import {
   getStudentResume,
   getResumeViewUrl,
@@ -36,6 +40,22 @@ export default function AdminStudentDetail() {
   const [resume, setResume] = useState(null);
   const [loadingResume, setLoadingResume] = useState(true);
   const [error, setError] = useState(null);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
+
+  const handleSendResetEmail = async () => {
+    if (!studentId || sendingReset) return;
+    setSendingReset(true);
+    try {
+      await sendStudentPasswordResetEmail(studentId);
+      toastSuccess(`Password reset email sent to ${student?.email || student?.name || 'student'}.`);
+      setShowResetConfirm(false);
+    } catch (err) {
+      toastError(err, 'Failed to send password reset email.');
+    } finally {
+      setSendingReset(false);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -408,8 +428,74 @@ export default function AdminStudentDetail() {
               </div>
             </div>
           </div>
+
+          {/* Account & Security */}
+          <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
+            <h3 className="font-semibold text-sm text-gray-900 mb-3">Account & Security</h3>
+            <p className="text-xs text-gray-500 mb-3 leading-relaxed">
+              Send a single-use password recovery link to the student&apos;s registered email.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowResetConfirm(true)}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 border border-blue-600 text-blue-600 hover:bg-blue-50 rounded-xl text-xs font-semibold transition"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              Email Password Reset Link
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Reset Confirmation Modal */}
+      {showResetConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-gray-100 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-blue-100 rounded-xl text-blue-600">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <h3 className="font-bold text-gray-900 text-base">Send Password Reset Link?</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowResetConfirm(false)}
+                disabled={sendingReset}
+                className="text-gray-400 hover:text-gray-600 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-sm text-gray-600 mb-4 leading-relaxed">
+              A secure password reset email will be sent to{' '}
+              <strong className="text-gray-900">{student?.email || student?.name}</strong>. The link expires in 15 minutes and can only be used once.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowResetConfirm(false)}
+                disabled={sendingReset}
+                className="px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSendResetEmail}
+                disabled={sendingReset}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-60"
+              >
+                {sendingReset ? (
+                  <LoadingSpinner size="sm" color="white" label="Sending…" showLabel />
+                ) : (
+                  'Send Reset Email'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

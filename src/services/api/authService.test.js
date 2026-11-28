@@ -22,6 +22,8 @@ import {
   isAuthenticated,
   getRole,
   login,
+  forgotPassword,
+  resetPassword,
 } from './authService.js';
 import axiosClient, { TOKEN_KEY, USER_KEY } from './axiosClient.js';
 
@@ -295,6 +297,48 @@ describe('Frontend Authentication Service & Credentials Verification', () => {
       assert.strictEqual(navigatedPath, null);
       assert.strictEqual(apiError, 'This portal is for administrators only. Please use the Student Login.');
       assert.strictEqual(getToken(), null);
+    } finally {
+      axiosClient.post = originalPost;
+    }
+  });
+
+  it('forgotPassword sends POST to /auth/forgot-password with email', async () => {
+    const originalPost = axiosClient.post;
+    let postedUrl = '';
+    let postedData = null;
+
+    axiosClient.post = async (url, data) => {
+      postedUrl = url;
+      postedData = data;
+      return { data: { success: true, message: 'Reset link sent' } };
+    };
+
+    try {
+      const res = await forgotPassword('test@gces.edu');
+      assert.strictEqual(postedUrl, '/auth/forgot-password');
+      assert.deepStrictEqual(postedData, { email: 'test@gces.edu' });
+      assert.strictEqual(res.success, true);
+    } finally {
+      axiosClient.post = originalPost;
+    }
+  });
+
+  it('resetPassword sends POST to /auth/reset-password with token and newPassword', async () => {
+    const originalPost = axiosClient.post;
+    let postedUrl = '';
+    let postedData = null;
+
+    axiosClient.post = async (url, data) => {
+      postedUrl = url;
+      postedData = data;
+      return { data: { success: true, message: 'Password reset successful' } };
+    };
+
+    try {
+      const res = await resetPassword('token-abc-123', 'NewPass123!');
+      assert.strictEqual(postedUrl, '/auth/reset-password');
+      assert.deepStrictEqual(postedData, { token: 'token-abc-123', newPassword: 'NewPass123!' });
+      assert.strictEqual(res.success, true);
     } finally {
       axiosClient.post = originalPost;
     }

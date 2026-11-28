@@ -8,18 +8,13 @@ import {
   TrendingUp,
   Loader2,
   FileText,
+  AlertCircle,
+  Plus,
 } from 'lucide-react';
 import { getUser } from '../services/authService';
 import studentService, { getStudentDashboard, getProfile } from '../services/api/studentService.js';
 import { jobService } from '../services/api';
 import EmptyState from '../components/EmptyState';
-
-const recentJobs = [
-  { id: 1, company: 'Google', role: 'Software Engineer', cgpa: '8.5+', deadline: 'Nov 15, 2026', status: 'Open' },
-  { id: 2, company: 'Amazon', role: 'Data Analyst', cgpa: '7.5+', deadline: 'Nov 01, 2026', status: 'Open' },
-  { id: 3, company: 'Microsoft', role: 'Cloud Engineer', cgpa: '8.0+', deadline: 'Oct 30, 2026', status: 'Open' },
-  { id: 4, company: 'Zoho', role: 'UI/UX Designer', cgpa: '7.0+', deadline: 'Oct 28, 2026', status: 'Closing Soon' },
-];
 
 const appStatusStyle = {
   APPLIED: 'bg-blue-100 text-blue-700',
@@ -65,9 +60,21 @@ const getApplicationStatusStyle = (status) =>
   (typeof status === 'string' && appStatusStyle[status]) || 'bg-gray-100 text-gray-700';
 
 export default function StudentDashboard() {
+  const currentUser = getUser();
+
+  // Applications state
   const [applications, setApplications] = useState([]);
-  const [applicationsState, setApplicationsState] = useState('loading');
+  const [applicationsState, setApplicationsState] = useState('loading'); // 'loading' | 'success' | 'error'
   const applicationsRequest = useRef(null);
+
+  // Dashboard general state (stats & profile)
+  const [stats, setStats] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [loadingInitial, setLoadingInitial] = useState(true);
+
+  // Recent Job Drives state
+  const [jobs, setJobs] = useState([]);
+  const [jobsState, setJobsState] = useState('loading'); // 'loading' | 'success' | 'empty' | 'error'
 
   const loadApplications = useCallback(async () => {
     applicationsRequest.current?.abort();
@@ -78,7 +85,7 @@ export default function StudentDashboard() {
     try {
       const result = await studentService.getMyApplications({ signal: controller.signal });
       if (applicationsRequest.current === controller) {
-        setApplications(result);
+        setApplications(Array.isArray(result) ? result : []);
         setApplicationsState('success');
       }
     } catch {
@@ -92,10 +99,84 @@ export default function StudentDashboard() {
     }
   }, []);
 
+  const loadDashboardData = useCallback(async () => {
+    setJobsState('loading');
+    try {
+      const [dashData, profData, jobsData] = await Promise.allSettled([
+        getStudentDashboard(),
+        getProfile(),
+        jobService.getJobs({ page: 0, size: 4 }),
+      ]);
+
+      if (dashData.status === 'fulfilled') {
+        setStats(dashData.value);
+      }
+      if (profData.status === 'fulfilled') {
+        setProfile(profData.value);
+      }
+
+      if (jobsData.status === 'fulfilled') {
+        const rawPayload = jobsData.value;
+        const rawList = Array.isArray(rawPayload)
+          ? rawPayload
+          : Array.isArray(rawPayload?.content)
+          ? rawPayload.content
+          : Array.isArray(rawPayload?.data?.content)
+          ? rawPayload.data.content
+          : Array.isArray(rawPayload?.data)
+          ? rawPayload.data
+          : null;
+
+        if (rawList && rawList.length > 0) {
+          const mappedJobs = rawList.map((j) => {
+            const companyName =
+              j.company?.name ||
+              j.company?.shortName ||
+              (typeof j.company === 'string' ? j.company : 'Company');
+            return {
+              id: j.id,
+              company: companyName,
+              role: j.jobRole || j.role || 'Job Opening',
+              cgpa: j.minCgpa != null ? `${j.minCgpa}+` : 'Not Specified',
+              deadline: j.applicationDeadline
+                ? new Date(j.applicationDeadline).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: '2-digit',
+                    year: 'numeric',
+                  })
+                : 'No Deadline',
+              status: j.status || 'Open',
+            };
+          });
+          setJobs(mappedJobs);
+          setJobsState('success');
+        } else if (rawList && rawList.length === 0) {
+          setJobs([]);
+          setJobsState('empty');
+        } else {
+          // If response format is unrecognized or null
+          setJobs([]);
+          setJobsState('empty');
+        }
+      } else {
+        setJobs([]);
+        setJobsState('error');
+      }
+    } catch {
+      setJobs([]);
+      setJobsState('error');
+    } finally {
+      setLoadingInitial(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadApplications();
-    return () => applicationsRequest.current?.abort();
-  }, [loadApplications]);
+    loadDashboardData();
+    return () => {
+      applicationsRequest.current?.abort();
+    };
+  }, [loadApplications, loadDashboardData]);
 
   const applicationStats = [
     {
@@ -104,6 +185,7 @@ export default function StudentDashboard() {
       icon: CheckCircle,
       color: 'text-green-600',
       bg: 'bg-green-50',
+      to: '/student/applications',
     },
     {
       label: 'Shortlisted',
@@ -111,6 +193,7 @@ export default function StudentDashboard() {
       icon: TrendingUp,
       color: 'text-purple-600',
       bg: 'bg-purple-50',
+      to: '/student/applications?status=SHORTLISTED',
     },
     {
       label: 'Pending',
@@ -121,6 +204,7 @@ export default function StudentDashboard() {
       icon: Clock,
       color: 'text-yellow-600',
       bg: 'bg-yellow-50',
+      to: '/student/applications?status=UNDER_REVIEW',
     },
   ];
 
@@ -129,78 +213,7 @@ export default function StudentDashboard() {
 
   const recentApplications = applications.slice(0, 2);
 
-  // Header, profile card and the "Jobs Available" tile come from the dashboard
-  // summary and the student's profile; the application tiles above are counted
-  // from the real applications list rather than estimated from the summary.
-  const currentUser = getUser();
-  const [stats, setStats] = useState(null);
-  const [profile, setProfile] = useState(null);
-  const [liveJobs, setLiveJobs] = useState(recentJobs);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let isMounted = true;
-    const loadDashboard = async () => {
-      try {
-        const [dashData, profData, jobsData] = await Promise.allSettled([
-          getStudentDashboard(),
-          getProfile(),
-          jobService.getJobs({ page: 0, size: 4 }),
-        ]);
-
-        if (isMounted) {
-          if (dashData.status === 'fulfilled') {
-            setStats(dashData.value);
-          }
-          if (profData.status === 'fulfilled') {
-            setProfile(profData.value);
-          }
-          if (jobsData.status === 'fulfilled') {
-            const rawList = Array.isArray(jobsData.value)
-              ? jobsData.value
-              : Array.isArray(jobsData.value?.content)
-              ? jobsData.value.content
-              : null;
-            if (rawList) {
-              setLiveJobs(
-                rawList.map((j) => {
-                  const companyName =
-                    j.company?.name ||
-                    j.company?.shortName ||
-                    (typeof j.company === 'string' ? j.company : 'Company');
-                  return {
-                    id: j.id,
-                    company: companyName,
-                    role: j.jobRole || j.role || 'Job Opening',
-                    cgpa: j.minCgpa != null ? `${j.minCgpa}+` : 'Not Specified',
-                    deadline: j.applicationDeadline
-                      ? new Date(j.applicationDeadline).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: '2-digit',
-                          year: 'numeric',
-                        })
-                      : 'No Deadline',
-                    status: j.status || 'Open',
-                  };
-                })
-              );
-            }
-          }
-        }
-      } catch {
-        // Fallback to local user
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
-    loadDashboard();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  if (loading) {
+  if (loadingInitial) {
     return (
       <main className="flex-1 px-4 md:px-8 py-12 flex flex-col items-center justify-center min-h-[60vh]">
         <Loader2 className="w-8 h-8 text-blue-600 animate-spin mb-3" />
@@ -210,79 +223,160 @@ export default function StudentDashboard() {
   }
 
   const studentName = profile?.fullName || currentUser?.fullName || stats?.studentName || 'Student';
-  const activeJobsCount = stats?.activeJobsCount ?? 0;
+  const activeJobsCount = stats?.activeJobsCount ?? jobs.length;
   const completionPercent = profile?.profileCompletionPercent ?? 0;
 
   return (
-    <main className="flex-1 px-4 md:px-8 py-6 overflow-x-hidden">
-      {/* Welcome */}
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold text-gray-900">
+    <main className="flex-1 px-3.5 sm:px-6 md:px-8 py-4 sm:py-6 overflow-x-hidden">
+      {/* Welcome Header */}
+      <div className="mb-5 sm:mb-6">
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight break-words">
           Welcome back, {studentName}! 👋
         </h2>
-        <p className="text-gray-500 text-sm mt-1">Here&apos;s your placement activity summary.</p>
+        <p className="text-gray-500 text-xs sm:text-sm mt-0.5 sm:mt-1">
+          Here&apos;s your placement activity summary.
+        </p>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      {/* Stats Cards (Fully clickable, responsive, keyboard-navigable) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5 sm:mb-6">
         {[
-          { label: 'Jobs Available', value: activeJobsCount, icon: Briefcase, color: 'text-blue-600', bg: 'bg-blue-50' },
+          {
+            label: 'Jobs Available',
+            value: activeJobsCount,
+            icon: Briefcase,
+            color: 'text-blue-600',
+            bg: 'bg-blue-50',
+            to: '/student/jobs',
+          },
           ...applicationStats,
-        ].map(({ label, value, icon: StatIcon, color, bg }) => (
-          <div key={label} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-            <div className={`${bg} w-9 h-9 rounded-lg flex items-center justify-center mb-3`}>
-              {createElement(StatIcon, { className: `w-5 h-5 ${color}` })}
+        ].map(({ label, value, icon: StatIcon, color, bg, to }) => (
+          <Link
+            key={label}
+            to={to}
+            className="bg-white rounded-xl p-3.5 sm:p-4 shadow-xs border border-gray-100 hover:border-blue-200 hover:shadow-sm transition-all duration-150 group block focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+          >
+            <div
+              className={`${bg} w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center mb-2.5 sm:mb-3 transition-transform duration-150 group-hover:scale-105`}
+            >
+              {createElement(StatIcon, { className: `w-4 h-4 sm:w-5 sm:h-5 ${color}` })}
             </div>
-            <p className="text-2xl font-bold text-gray-900">
+            <p className="text-xl sm:text-2xl font-bold text-gray-900 group-hover:text-blue-600 transition-colors">
               {label === 'Jobs Available' ? value : applicationStatValue(value)}
             </p>
-            <p className="text-gray-500 text-xs mt-0.5">{label}</p>
-          </div>
+            <p className="text-gray-500 text-xs mt-0.5 truncate">{label}</p>
+          </Link>
         ))}
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-6">
-        {/* Job Listings */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
+        {/* Left Column: Recent Job Listings */}
         <div className="lg:col-span-2">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="font-bold text-lg text-gray-900">Recent Job Drives</h3>
-            <Link to="/student/jobs" className="text-blue-600 text-sm hover:underline flex items-center gap-1 font-medium">
-              View all <ChevronRight className="w-4 h-4" />
+          <div className="flex justify-between items-center mb-3 sm:mb-4">
+            <h3 className="font-bold text-base sm:text-lg text-gray-900">Recent Job Drives</h3>
+            <Link
+              to="/student/jobs"
+              className="text-blue-600 text-xs sm:text-sm hover:underline flex items-center gap-1 font-medium"
+            >
+              View all <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </Link>
           </div>
-          {liveJobs.length === 0 ? (
+
+          {/* 1. Loading State */}
+          {jobsState === 'loading' && (
+            <div className="space-y-3" role="status" aria-label="Loading recent job drives">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="bg-white rounded-xl p-4 shadow-xs border border-gray-100 animate-pulse flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                >
+                  <div className="flex gap-3 items-center min-w-0">
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 bg-gray-200 rounded-lg shrink-0" />
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="h-4 w-28 bg-gray-200 rounded" />
+                      <div className="h-3 w-40 bg-gray-100 rounded" />
+                    </div>
+                  </div>
+                  <div className="h-8 w-20 bg-gray-100 rounded-lg shrink-0" />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 2. Error State */}
+          {jobsState === 'error' && (
+            <EmptyState
+              type="error"
+              icon={AlertCircle}
+              title="Failed to load recent job drives"
+              description="We encountered an issue fetching the latest job drives. Please try again."
+              action={{
+                label: 'Retry',
+                onClick: loadDashboardData,
+              }}
+              secondaryAction={{
+                label: 'Go to Job Drives',
+                to: '/student/jobs',
+              }}
+            />
+          )}
+
+          {/* 3. Empty State (Strictly required heading, description, and button) */}
+          {jobsState === 'empty' && (
             <EmptyState
               type="empty"
               icon={Briefcase}
-              title="No active job drives yet"
-              description="There are currently no active campus recruitment drives posted. Check back soon."
+              title="No recent job drives"
+              description="There are no recent job drives to display right now. Visit the Job Drives section to explore available opportunities."
               action={{
-                label: 'Browse Jobs Page',
+                label: 'Go to Job Drives',
                 to: '/student/jobs',
                 icon: Briefcase,
               }}
             />
-          ) : (
+          )}
+
+          {/* 4. Data Available State */}
+          {jobsState === 'success' && jobs.length > 0 && (
             <div className="space-y-3">
-              {liveJobs.map((job) => (
-                <div key={job.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div className="flex gap-3 items-center">
-                    <div className="w-11 h-11 bg-blue-100 rounded-lg flex items-center justify-center font-bold text-blue-700 text-sm shrink-0">
+              {jobs.map((job) => (
+                <div
+                  key={job.id}
+                  className="bg-white rounded-xl p-4 shadow-xs border border-gray-100 hover:border-gray-200 hover:shadow-xs transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                >
+                  <Link
+                    to={`/student/jobs/${job.id}`}
+                    className="flex gap-3 items-start sm:items-center min-w-0 group"
+                  >
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 bg-blue-100 rounded-lg flex items-center justify-center font-bold text-blue-700 text-xs sm:text-sm shrink-0 group-hover:bg-blue-200 transition-colors">
                       {job.company.slice(0, 2).toUpperCase()}
                     </div>
-                    <div>
-                      <p className="font-semibold text-sm text-gray-900">{job.company}</p>
-                      <p className="text-gray-500 text-xs">{job.role} &nbsp;|&nbsp; CGPA: {job.cgpa}</p>
-                      <p className="text-gray-400 text-xs">Deadline: {job.deadline}</p>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-gray-900 group-hover:text-blue-600 transition-colors truncate">
+                        {job.company}
+                      </p>
+                      <p className="text-gray-500 text-xs truncate mt-0.5">
+                        {job.role} &nbsp;|&nbsp; CGPA: {job.cgpa}
+                      </p>
+                      <p className="text-gray-400 text-[11px] sm:text-xs mt-0.5">
+                        Deadline: {job.deadline}
+                      </p>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${job.status === 'Closing Soon' ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
+                  </Link>
+
+                  <div className="flex items-center justify-between sm:justify-end gap-2.5 sm:gap-3 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-gray-100/70">
+                    <span
+                      className={`text-[11px] sm:text-xs px-2.5 py-1 rounded-full font-medium shrink-0 ${
+                        job.status === 'Closing Soon'
+                          ? 'bg-red-100 text-red-600'
+                          : 'bg-green-100 text-green-600'
+                      }`}
+                    >
                       {job.status}
                     </span>
                     <Link
                       to={`/student/jobs/${job.id}`}
-                      className="bg-blue-600 text-white text-xs px-3.5 py-1.5 rounded-lg hover:bg-blue-700 transition font-semibold"
+                      className="inline-flex items-center justify-center bg-blue-600 text-white text-xs px-3.5 py-1.5 rounded-lg hover:bg-blue-700 transition font-semibold shrink-0 min-h-[30px]"
                     >
                       Apply
                     </Link>
@@ -293,37 +387,72 @@ export default function StudentDashboard() {
           )}
         </div>
 
-        {/* Right Sidebar */}
-        <div className="space-y-5">
-          {/* Profile Card */}
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 text-center">
+        {/* Right Column: Sidebar Cards */}
+        <div className="space-y-4 sm:space-y-5">
+          {/* Profile Summary Card */}
+          <div className="bg-white rounded-xl p-5 shadow-xs border border-gray-100 text-center">
             <div className="w-16 h-16 bg-blue-600 rounded-full flex items-center justify-center text-white text-2xl font-bold mx-auto mb-3 shadow-md">
               {studentName[0]}
             </div>
-            <p className="font-bold text-gray-900">{studentName}</p>
-            <p className="text-gray-500 text-xs mt-0.5">
-              {profile?.degree || 'B.E Computer Science'} &nbsp;·&nbsp; Sem {profile?.semester || 7}
+            <p className="font-bold text-gray-900 truncate">{studentName}</p>
+            <p className="text-gray-500 text-xs mt-0.5 truncate">
+              {profile?.degree || 'B.E Engineering'} &nbsp;·&nbsp; Sem {profile?.semester || 7}
             </p>
             {profile?.cgpa && (
               <p className="text-blue-600 text-sm font-semibold mt-1">CGPA: {profile.cgpa}</p>
             )}
+
             <div className="w-full bg-gray-100 h-1.5 rounded-full mt-3 mb-1 overflow-hidden">
-              <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${completionPercent}%` }} />
+              <div
+                className="bg-blue-600 h-1.5 rounded-full transition-all duration-300"
+                style={{ width: `${Math.min(100, Math.max(0, completionPercent))}%` }}
+              />
             </div>
             <p className="text-xs text-gray-400">Profile: {completionPercent}% complete</p>
+
             <Link
               to="/student/profile"
-              className="mt-3 w-full block text-center text-sm font-medium text-blue-600 border border-blue-200 py-2 rounded-xl hover:bg-blue-50 transition"
+              className="mt-3 w-full block text-center text-sm font-medium text-blue-600 border border-blue-200 py-2 rounded-xl hover:bg-blue-50 transition min-h-[38px] flex items-center justify-center"
             >
               View Full Profile
             </Link>
+
+            {/* Quick links to Resume and Projects */}
+            <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-gray-100 text-xs">
+              <Link
+                to="/student/profile"
+                className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-gray-50 hover:bg-blue-50 text-gray-700 hover:text-blue-700 rounded-lg font-medium transition-colors"
+              >
+                <FileText className="w-3.5 h-3.5 text-gray-400" />
+                <span>Resume</span>
+              </Link>
+              <Link
+                to="/student/add-project"
+                className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-gray-50 hover:bg-blue-50 text-gray-700 hover:text-blue-700 rounded-lg font-medium transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5 text-gray-400" />
+                <span>Add Project</span>
+              </Link>
+            </div>
           </div>
 
-          {/* My Applications */}
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
-            <h3 className="font-semibold text-sm mb-3 text-gray-900">My Applications</h3>
+          {/* My Applications Card */}
+          <div className="bg-white rounded-xl p-5 shadow-xs border border-gray-100">
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-semibold text-sm text-gray-900">My Applications</h3>
+              <Link
+                to="/student/applications"
+                className="text-xs text-blue-600 hover:underline font-medium"
+              >
+                View all →
+              </Link>
+            </div>
+
             {applicationsState === 'loading' ? (
-              <p className="text-gray-500 text-xs" role="status">Loading applications...</p>
+              <div className="space-y-3 animate-pulse" role="status" aria-label="Loading applications">
+                <div className="h-10 bg-gray-100 rounded-lg" />
+                <div className="h-10 bg-gray-100 rounded-lg" />
+              </div>
             ) : applicationsState === 'error' ? (
               <EmptyState
                 type="error"
@@ -350,11 +479,15 @@ export default function StudentDashboard() {
             ) : (
               <div className="space-y-3">
                 {recentApplications.map((application) => (
-                  <div key={application.id} className="border-b pb-3 last:border-0 last:pb-0">
-                    <p className="font-medium text-sm">
+                  <Link
+                    key={application.id}
+                    to="/student/applications"
+                    className="block border-b pb-3 last:border-0 last:pb-0 hover:bg-gray-50/80 -mx-2 px-2 py-1.5 rounded-lg transition-colors group"
+                  >
+                    <p className="font-medium text-sm text-gray-900 group-hover:text-blue-600 transition-colors truncate">
                       {application.job?.company?.name || 'Company unavailable'}
                     </p>
-                    <p className="text-gray-500 text-xs">
+                    <p className="text-gray-500 text-xs truncate">
                       {application.job?.jobRole || 'Role unavailable'}
                     </p>
                     <div className="flex justify-between items-center mt-1 gap-2">
@@ -362,18 +495,17 @@ export default function StudentDashboard() {
                         {formatAppliedDate(application.appliedOn)}
                       </span>
                       <span
-                        className={`text-xs px-2 py-0.5 rounded-full ${getApplicationStatusStyle(application.status)}`}
+                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${getApplicationStatusStyle(
+                          application.status
+                        )}`}
                       >
                         {getApplicationStatus(application.status)}
                       </span>
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
-            <Link to="/student/applications" className="block text-center text-xs text-blue-600 mt-3 hover:underline font-medium">
-              View all applications →
-            </Link>
           </div>
         </div>
       </div>

@@ -1,14 +1,17 @@
 package com.gces.placementcell.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gces.placementcell.dto.request.ForgotPasswordRequest;
 import com.gces.placementcell.dto.request.LoginRequest;
 import com.gces.placementcell.dto.request.RegisterRequest;
+import com.gces.placementcell.dto.request.ResetPasswordRequest;
 import com.gces.placementcell.dto.response.AuthResponse;
 import com.gces.placementcell.dto.response.UserResponse;
 import com.gces.placementcell.entity.enums.AccountStatus;
 import com.gces.placementcell.entity.enums.UserRole;
 import com.gces.placementcell.exception.GlobalExceptionHandler;
 import com.gces.placementcell.service.AuthService;
+import com.gces.placementcell.service.PasswordResetService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,6 +49,9 @@ class AuthControllerTest {
 
     @Mock
     private AuthService authService;
+
+    @Mock
+    private PasswordResetService passwordResetService;
 
     @InjectMocks
     private AuthController authController;
@@ -221,5 +227,33 @@ class AuthControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success", is(false)))
                 .andExpect(jsonPath("$.message", containsString("Unauthorized role")));
+    }
+
+    @Test
+    @DisplayName("POST /auth/forgot-password returns 200 with generic message")
+    void testForgotPasswordReturns200WithGenericMessage() throws Exception {
+        ForgotPasswordRequest request = new ForgotPasswordRequest("student@gces.edu");
+        when(passwordResetService.requestPasswordReset("student@gces.edu"))
+                .thenReturn(PasswordResetService.GENERIC_FORGOT_PASSWORD_RESPONSE);
+
+        mockMvc.perform(post("/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.message", is(PasswordResetService.GENERIC_FORGOT_PASSWORD_RESPONSE)));
+    }
+
+    @Test
+    @DisplayName("POST /auth/reset-password with valid request returns 200")
+    void testResetPasswordReturns200() throws Exception {
+        ResetPasswordRequest request = new ResetPasswordRequest("valid-token-123", "NewSecret123");
+
+        mockMvc.perform(post("/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.message", containsString("has been reset successfully")));
     }
 }

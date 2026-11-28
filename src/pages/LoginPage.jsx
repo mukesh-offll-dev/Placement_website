@@ -59,6 +59,15 @@ export default function LoginPage() {
             </Link>
           </div>
         </div>
+
+        <div className="mt-8 text-center">
+          <p className="text-sm text-gray-500">
+            Trouble signing in?{' '}
+            <Link to="/forgot-password" className="text-blue-600 hover:underline font-medium">
+              Forgot Password?
+            </Link>
+          </p>
+        </div>
       </main>
 
       {/* Footer strip */}

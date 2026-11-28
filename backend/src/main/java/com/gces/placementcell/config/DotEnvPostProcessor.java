@@ -41,10 +41,16 @@ public class DotEnvPostProcessor implements EnvironmentPostProcessor, Ordered {
         normalizeDatabaseUrl(props, environment);
 
         if (!props.isEmpty()) {
-            environment.getPropertySources().addAfter(
-                "systemEnvironment",
-                new MapPropertySource(PROPERTY_SOURCE_NAME, props)
-            );
+            if (environment.getPropertySources().contains("systemEnvironment")) {
+                environment.getPropertySources().addAfter(
+                    "systemEnvironment",
+                    new MapPropertySource(PROPERTY_SOURCE_NAME, props)
+                );
+            } else {
+                environment.getPropertySources().addFirst(
+                    new MapPropertySource(PROPERTY_SOURCE_NAME, props)
+                );
+            }
         }
     }
 
@@ -83,31 +89,45 @@ public class DotEnvPostProcessor implements EnvironmentPostProcessor, Ordered {
     }
 
     /**
-     * Finds .env files walking up from CWD.
-     * Returns ordered list: base .env loaded first, then overrides (.env.local, .env.prod).
+     * Finds .env files checking ancestors and backend directory.
+     * Returns ordered list: base root .env loaded first, then backend/.env overrides.
      */
-    private List<File> locateEnvFiles() {
+    List<File> locateEnvFiles() {
         List<File> files = new ArrayList<>();
-        File dir = new File(System.getProperty("user.dir"));
+        File currentDir = new File(System.getProperty("user.dir"));
 
+        List<File> candidateDirs = new ArrayList<>();
+        File d = currentDir;
         for (int i = 0; i < 4; i++) {
-            if (dir == null) break;
+            if (d == null) break;
+            candidateDirs.add(0, d); // Add ancestor first
+            d = d.getParentFile();
+        }
 
-            File baseEnv = new File(dir, ".env");
-            File localEnv = new File(dir, ".env.local");
-            File prodEnv = new File(dir, ".env.production");
+        for (File dir : candidateDirs) {
+            // Check base root files
+            addIfExists(files, new File(dir, ".env"));
+            addIfExists(files, new File(dir, "123.env"));
+            addIfExists(files, new File(dir, ".env.local"));
+            addIfExists(files, new File(dir, ".env.production"));
 
-            if (baseEnv.exists() && baseEnv.isFile()) files.add(baseEnv);
-            if (localEnv.exists() && localEnv.isFile()) files.add(localEnv);
-            if (prodEnv.exists() && prodEnv.isFile()) files.add(prodEnv);
-
-            if (!files.isEmpty()) {
-                break; // Stop at first directory containing .env files
+            // Check if backend subfolder exists under dir
+            File backendSub = new File(dir, "backend");
+            if (backendSub.isDirectory()) {
+                addIfExists(files, new File(backendSub, ".env"));
+                addIfExists(files, new File(backendSub, "123.env"));
+                addIfExists(files, new File(backendSub, ".env.local"));
+                addIfExists(files, new File(backendSub, ".env.production"));
             }
-            dir = dir.getParentFile();
         }
 
         return files;
+    }
+
+    private void addIfExists(List<File> files, File file) {
+        if (file != null && file.exists() && file.isFile() && !files.contains(file)) {
+            files.add(file);
+        }
     }
 
     /**

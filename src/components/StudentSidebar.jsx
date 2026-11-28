@@ -82,9 +82,13 @@ export default function StudentSidebar({ mobileOpen = false, onCloseMobile = () 
       {/* User profile & Logout Footer */}
       <div className="p-3 border-t border-gray-100 bg-gray-50/70">
         <div className="flex items-center justify-between p-2 rounded-xl bg-white border border-gray-200 shadow-xs mb-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <NavLink
+            to="/student/profile"
+            onClick={onCloseMobile}
+            className="flex items-center gap-2.5 min-w-0 hover:opacity-80 transition-opacity"
+          >
             <div className="relative w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
-              A
+              {currentUser?.fullName ? currentUser.fullName[0].toUpperCase() : 'S'}
               <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"></span>
             </div>
             <div className="min-w-0">
@@ -95,7 +99,7 @@ export default function StudentSidebar({ mobileOpen = false, onCloseMobile = () 
                 {currentUser?.email || 'Student Portal'}
               </p>
             </div>
-          </div>
+          </NavLink>
           <button
             onClick={handleLogout}
             title="Logout"

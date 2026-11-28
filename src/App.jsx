@@ -5,7 +5,13 @@ import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import AdminLoginPage from './pages/AdminLoginPage';
 import StudentLoginPage from './pages/StudentLoginPage';
+<<<<<<< Updated upstream:src/App.jsx
 import StudentRegisterPage from './pages/StudentRegisterPage';
+=======
+import StudentSetupPage from './pages/StudentSetupPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
+>>>>>>> Stashed changes:frontend/src/App.jsx
 
 import AdminLayout from './layouts/AdminLayout';
 import StudentLayout from './layouts/StudentLayout';
@@ -25,7 +31,11 @@ import NotFoundPage from './pages/NotFoundPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
 
+<<<<<<< Updated upstream:src/App.jsx
 const AUTH_PAGES = ['/login', '/admin/login', '/student/login', '/student/register'];
+=======
+const AUTH_PAGES = ['/login', '/admin/login', '/student/login', '/faculty/login', '/forgot-password', '/reset-password'];
+>>>>>>> Stashed changes:frontend/src/App.jsx
 
 /**
  * Listens for centralized 401 unauthorized events inside the React Router context.
@@ -74,9 +84,12 @@ export default function App() {
         {/* Public */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-        {/* Admin Auth */}
+        {/* Admin & Faculty Auth */}
         <Route path="/admin/login" element={<AdminLoginPage />} />
+        <Route path="/faculty/login" element={<AdminLoginPage />} />
 
         {/* Admin Routes — protected, require ADMIN role */}
         <Route

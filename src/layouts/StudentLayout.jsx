@@ -54,33 +54,33 @@ export default function StudentLayout() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Contextual Topbar (Clean, no duplicate navigation or duplicate logos) */}
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-gray-200/80 px-4 md:px-8 py-3.5 flex items-center justify-between transition-all">
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-gray-200/80 px-3.5 sm:px-6 md:px-8 py-3 sm:py-3.5 flex items-center justify-between transition-all">
           {/* Left: Mobile hamburger & Dynamic Breadcrumb */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setMobileOpen(true)}
-              className="p-2 rounded-xl text-gray-600 hover:bg-gray-100 md:hidden transition-colors"
+              className="p-2 rounded-xl text-gray-600 hover:bg-gray-100 md:hidden transition-colors shrink-0"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
             </button>
 
             {/* Breadcrumbs */}
-            <nav className="flex items-center gap-1.5 text-sm" aria-label="Breadcrumb">
+            <nav className="flex items-center gap-1.5 text-xs sm:text-sm min-w-0 overflow-hidden" aria-label="Breadcrumb">
               {breadcrumbs.map((item, index) => {
                 const isLast = index === breadcrumbs.length - 1;
                 return (
-                  <div key={index} className="flex items-center gap-1.5">
-                    {index > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-400" />}
+                  <div key={index} className={`flex items-center gap-1.5 ${isLast ? 'min-w-0' : 'shrink-0'}`}>
+                    {index > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-400 shrink-0" />}
                     {item.to && !isLast ? (
                       <Link
                         to={item.to}
-                        className="text-gray-500 hover:text-blue-600 font-medium transition-colors"
+                        className="text-gray-500 hover:text-blue-600 font-medium transition-colors hidden xs:inline truncate"
                       >
                         {item.label}
                       </Link>
                     ) : (
-                      <span className="text-gray-900 font-semibold">{item.label}</span>
+                      <span className="text-gray-900 font-semibold truncate">{item.label}</span>
                     )}
                   </div>
                 );
@@ -89,7 +89,7 @@ export default function StudentLayout() {
           </div>
 
           {/* Right: Quick actions & Student Profile */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
               to="/student/jobs"
               className="hidden sm:inline-flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border border-blue-200/60"

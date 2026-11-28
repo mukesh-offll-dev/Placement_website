@@ -160,6 +160,29 @@ export const registerStudent = async (studentData) => {
 };
 
 /**
+ * Request password recovery email.
+ * POST /api/auth/forgot-password
+ * @param {string} email
+ * @returns {Promise<Object>} ApiResponse
+ */
+export const forgotPassword = async (email) => {
+  const response = await axiosClient.post('/auth/forgot-password', { email });
+  return response.data;
+};
+
+/**
+ * Reset password using token from reset email.
+ * POST /api/auth/reset-password
+ * @param {string} token
+ * @param {string} newPassword
+ * @returns {Promise<Object>} ApiResponse
+ */
+export const resetPassword = async (token, newPassword) => {
+  const response = await axiosClient.post('/auth/reset-password', { token, newPassword });
+  return response.data;
+};
+
+/**
  * Register an admin account (Admin-only).
  * POST /api/auth/register/admin
  * @param {Object} adminData - { email, password, fullName, department }
@@ -229,7 +252,14 @@ export const logout = (redirectTo = '/login') => {
 
 const authService = {
   login,
+<<<<<<< Updated upstream:src/services/api/authService.js
   registerStudent,
+=======
+  completeFirstLogin,
+  changePassword,
+  forgotPassword,
+  resetPassword,
+>>>>>>> Stashed changes:frontend/src/services/api/authService.js
   registerAdmin,
   getCurrentUser,
   authFetch,

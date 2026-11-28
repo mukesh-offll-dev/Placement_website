@@ -142,11 +142,11 @@ export default function AdminLoginPage() {
 
             {/* Password */}
             <div>
-              <div className="flex justify-between mb-1">
+              <div className="flex justify-between items-center mb-1">
                 <label className="text-sm font-medium text-gray-700">Password</label>
-                <button type="button" className="text-blue-600 text-xs hover:underline">
-                  Forgot?
-                </button>
+                <Link to="/forgot-password?role=admin" className="text-blue-600 text-xs hover:underline">
+                  Forgot Password?
+                </Link>
               </div>
               <div className="relative">
                 <input

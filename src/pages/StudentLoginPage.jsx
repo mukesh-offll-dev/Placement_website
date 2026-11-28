@@ -116,11 +116,20 @@ export default function StudentLoginPage() {
             </div>
 
             <div>
-              <div className="flex justify-between mb-1">
+              <div className="flex justify-between items-center mb-1">
                 <label className="text-sm font-medium text-gray-700">Password</label>
+<<<<<<< Updated upstream:src/pages/StudentLoginPage.jsx
                 <button type="button" className="text-blue-600 text-xs hover:underline">
                   Forgot password?
                 </button>
+=======
+                <Link
+                  to="/forgot-password?role=student"
+                  className="text-xs text-blue-600 hover:text-blue-700 font-medium hover:underline"
+                >
+                  Forgot Password?
+                </Link>
+>>>>>>> Stashed changes:frontend/src/pages/StudentLoginPage.jsx
               </div>
               <div className="relative">
                 <input
