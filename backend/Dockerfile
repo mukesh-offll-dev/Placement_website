@@ -52,7 +52,8 @@ RUN mkdir -p /app/uploads && chown -R spring:spring /app
 EXPOSE 8080
 
 # Container memory, not the host's, decides the heap size.
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
+# Small, low-CPU instances: serial GC, C1-only JIT and a lower heap share make startup fast enough for the port scan.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -XX:+ExitOnOutOfMemoryError"
 
 # Starts as root only to fix ownership of a mounted disk (Render mounts disks as root), then drops to the
 # unprivileged user for the JVM.
