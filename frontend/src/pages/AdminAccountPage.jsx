@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Circle, Eye, EyeOff, KeyRound, LifeBuoy, Loader2, Mail } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Circle, Eye, EyeOff, KeyRound, LifeBuoy, Loader2, Mail, UserRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { changeAdminEmail, changeStaffPassword } from '../services/authService.js';
-import { getAdminAccount, setAdminRecoveryEmail } from '../services/api/adminService';
+import { changeAdminEmail, changeStaffPassword, getToken } from '../services/authService.js';
+import { getAdminAccount, setAdminDisplayName, setAdminRecoveryEmail } from '../services/api/adminService';
 import { passwordChecks, validateChangePasswordForm } from '../utils/studentValidation';
 import { validateEmailChange } from '../utils/officerValidation';
 import { toastError, toastSuccess } from '../utils/toast';
@@ -24,6 +24,51 @@ function ErrorBanner({ message }) {
       <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
       <span>{message}</span>
     </div>
+  );
+}
+
+/** The name shown beside the avatar and in greetings. */
+function NameTab({ user, applyAuthData }) {
+  const [name, setName] = useState(user?.fullName || '');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    const next = name.trim().replace(/\s+/g, ' ');
+    if (next.length < 2) { setError('Enter at least 2 characters'); return; }
+    setSaving(true);
+    try {
+      const account = await setAdminDisplayName(next);
+      // Keep the open session; only the displayed name changes.
+      applyAuthData({
+        token: getToken(), userId: user?.id, email: user?.email, role: user?.role,
+        fullName: account?.name || next, setupRequired: user?.setupRequired, passwordChangeRequired: false,
+      });
+      setName(account?.name || next);
+      toastSuccess('Name updated.');
+    } catch (err) {
+      const message = err?.message || 'Could not update your name.';
+      setError(message);
+      toastError(err, message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-4 max-w-lg" aria-labelledby="tab-name">
+      <p className="text-sm text-gray-500">This is the name shown beside your avatar and in greetings.</p>
+      <ErrorBanner message={error} />
+      <div>
+        <label htmlFor="display-name" className="block text-sm font-medium text-gray-700 mb-1">Display name</label>
+        <input id="display-name" type="text" value={name} onChange={(e) => { setName(e.target.value); setError(''); }} autoComplete="name" maxLength={100} className={inputClass(error)} />
+      </div>
+      <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-60">
+        {saving && <Loader2 className="w-4 h-4 animate-spin" />} Save name
+      </button>
+    </form>
   );
 }
 
@@ -260,7 +305,7 @@ export default function AdminAccountPage() {
   const { user, role, applyAuthData } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabs = [
-    ...(role === 'ADMIN' ? [{ value: 'email', label: 'Email', icon: Mail }, { value: 'recovery', label: 'Recovery', icon: LifeBuoy }] : []),
+    ...(role === 'ADMIN' ? [{ value: 'name', label: 'Name', icon: UserRound }, { value: 'email', label: 'Email', icon: Mail }, { value: 'recovery', label: 'Recovery', icon: LifeBuoy }] : []),
     { value: 'password', label: 'Password', icon: KeyRound },
   ];
   const requested = searchParams.get('tab');
@@ -303,6 +348,7 @@ export default function AdminAccountPage() {
         })}
       </div>
 
+      {tab === 'name' && <NameTab user={user} applyAuthData={applyAuthData} />}
       {tab === 'email' && <EmailTab currentEmail={user?.email || ''} applyAuthData={applyAuthData} />}
       {tab === 'recovery' && <RecoveryTab signInEmail={user?.email || ''} />}
       {tab === 'password' && <PasswordTab applyAuthData={applyAuthData} />}

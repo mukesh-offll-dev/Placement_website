@@ -137,6 +137,25 @@ class StaffAccountSecurityTest extends UpgradeTestSupport {
     }
 
     @Test
+    @DisplayName("Admin can change the display name shown beside the avatar; officers cannot use the endpoint")
+    void adminDisplayName() throws Exception {
+        Actor admin = admin();
+        call(put("/admin/account/name"), admin.token(), json.createObjectNode().put("name", " "), 400);
+        call(put("/admin/account/name"), admin.token(), json.createObjectNode().put("name", "A"), 400);
+        call(put("/admin/account/name"), officer().token(), json.createObjectNode().put("name", "Someone"), 403);
+
+        JsonNode saved = call(put("/admin/account/name"), admin.token(),
+                json.createObjectNode().put("name", "  Dr.   Head  Admin "), 200).path("data");
+        assertEquals("Dr. Head Admin", saved.path("name").asText());
+
+        // The next sign-in greets with the new name.
+        String name = call(post("/auth/login"), null, login(admin.user().getEmail(), PASSWORD), 200)
+                .path("data").path("fullName").asText();
+        assertEquals("Dr. Head Admin", name);
+        assertTrue(auditLogRepository.findAll().stream().anyMatch(a -> "ADMIN_NAME_CHANGE".equals(a.getAction())));
+    }
+
+    @Test
     @DisplayName("Admin recovery: a registered recovery email can start a reset when the sign-in email is forgotten")
     void adminRecoveryEmail() throws Exception {
         Actor admin = admin();

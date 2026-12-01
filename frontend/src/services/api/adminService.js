@@ -398,6 +398,10 @@ export const getAdminAccount = async () => payloadOf(await axiosClient.get('/adm
 export const setAdminRecoveryEmail = async ({ currentPassword, recoveryEmail }) =>
   payloadOf(await axiosClient.put('/admin/account/recovery-email', { currentPassword, recoveryEmail: recoveryEmail || '' }));
 
+/** PUT /api/admin/account/name: the name shown beside the avatar. */
+export const setAdminDisplayName = async (name) =>
+  payloadOf(await axiosClient.put('/admin/account/name', { name }));
+
 // ------------------------------------------------------------------ placement officers (ADMIN only)
 
 export const getOfficers = async () => payloadOf(await axiosClient.get('/admin/officers'));
@@ -452,6 +456,7 @@ const adminService = {
   resetFacultyPassword,
   getAdminAccount,
   setAdminRecoveryEmail,
+  setAdminDisplayName,
   getOfficers,
   createOfficer,
   updateOfficer,

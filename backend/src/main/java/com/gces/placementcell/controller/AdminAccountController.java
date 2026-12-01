@@ -1,6 +1,7 @@
 package com.gces.placementcell.controller;
 
 import com.gces.placementcell.dto.request.ChangeEmailRequest;
+import com.gces.placementcell.dto.request.ChangeDisplayNameRequest;
 import com.gces.placementcell.dto.request.ChangeRecoveryEmailRequest;
 import com.gces.placementcell.dto.response.AdminAccountDto;
 import com.gces.placementcell.service.AdminAccountService;
@@ -36,6 +37,15 @@ public class AdminAccountController {
     @GetMapping
     public ResponseEntity<ApiResponse<AdminAccountDto>> account(@AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.success(adminAccountService.get(userDetails.getUsername())));
+    }
+
+    /** Changes the display name shown beside the avatar and in greetings. */
+    @PutMapping("/name")
+    public ResponseEntity<ApiResponse<AdminAccountDto>> name(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @Valid @RequestBody ChangeDisplayNameRequest request) {
+        return ResponseEntity.ok(ApiResponse.success("Name updated",
+                adminAccountService.setName(userDetails.getUsername(), request)));
     }
 
     /** Sets (or, when blank, removes) the recovery email; the current password is required. */

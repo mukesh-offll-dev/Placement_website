@@ -1,5 +1,6 @@
 package com.gces.placementcell.service;
 
+import com.gces.placementcell.dto.request.ChangeDisplayNameRequest;
 import com.gces.placementcell.dto.request.ChangeRecoveryEmailRequest;
 import com.gces.placementcell.dto.response.AdminAccountDto;
 import com.gces.placementcell.entity.AdminProfile;
@@ -81,6 +82,26 @@ public class AdminAccountService {
             AccountNoticeMailer.afterCommit(() -> noticeMailer.sendRecoveryEmailSet(recovery, name, user.getEmail()));
         }
         return new AdminAccountDto(user.getEmail(), profile.getName(), recovery);
+    }
+
+    /** Changes the name shown beside the avatar and in greetings. No password needed: it grants nothing. */
+    @Transactional
+    public AdminAccountDto setName(String email, ChangeDisplayNameRequest request) {
+        User user = admin(email);
+        String name = request.name().trim().replaceAll("\\s+", " ");
+        if (name.length() < 2) {
+            throw new BadRequestException("Name must be at least 2 characters");
+        }
+        AdminProfile profile = adminProfileRepository.findByUserId(user.getId())
+                .orElseGet(() -> AdminProfile.builder()
+                        .user(user)
+                        .designation("Administrator")
+                        .build());
+        String before = profile.getName();
+        profile.setName(name);
+        adminProfileRepository.save(profile);
+        auditService.record("ADMIN_NAME_CHANGE", "USER", user.getId(), "from=" + before + ", to=" + name);
+        return new AdminAccountDto(user.getEmail(), name, profile.getContactEmail());
     }
 
     private User admin(String email) {
