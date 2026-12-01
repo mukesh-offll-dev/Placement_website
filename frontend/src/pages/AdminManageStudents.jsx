@@ -109,7 +109,7 @@ export default function AdminManageStudents() {
         ) : null}
       />
 
-      {reminderOpen && <ReminderDialog onClose={() => setReminderOpen(false)} />}
+      {reminderOpen && <ReminderDialog departments={departments} onClose={() => setReminderOpen(false)} />}
 
       {archiveOpen && (
         <ArchiveBatchDialog

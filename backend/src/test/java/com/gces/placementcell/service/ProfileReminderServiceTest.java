@@ -131,4 +131,21 @@ class ProfileReminderServiceTest {
         verify(studentProfileRepository, never()).save(any(StudentProfile.class));
         assertNull(missing.getProfileReminderSentAt());
     }
+
+    @Test
+    @DisplayName("A department filter reminds only that department's students")
+    void remindsOnlyTheChosenDepartment() {
+        StudentProfile cse = student(7L, "9876543210", null, null);
+        cse.setDepartmentCode("CSE");
+        StudentProfile ece = student(8L, "9876543211", null, null);
+        ece.setDepartmentCode("ECE");
+        when(userRepository.findByRoleAndIsActiveTrueAndIsDeletedFalse(UserRole.ADMIN)).thenReturn(List.of(admin));
+        when(studentProfileRepository.findNeedingProfileReminder(any(LocalDateTime.class)))
+                .thenReturn(List.of(cse, ece));
+
+        assertEquals(1, service.preview("ece", null).count());
+        assertEquals(1, service.sendReminders("ECE", null));
+        assertNull(cse.getProfileReminderSentAt());
+        org.junit.jupiter.api.Assertions.assertNotNull(ece.getProfileReminderSentAt());
+    }
 }

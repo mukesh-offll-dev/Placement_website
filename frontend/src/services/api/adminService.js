@@ -161,14 +161,14 @@ export const resetStudentPassword = async (id) => {
 };
 
 /** GET /api/admin/students/profile-reminders/preview: {count, students:[{name, registerNumber, completionPercent, missing}]}; sends nothing. */
-export const previewProfileReminders = async () => {
-  const response = await axiosClient.get('/admin/students/profile-reminders/preview');
+export const previewProfileReminders = async (department = '') => {
+  const response = await axiosClient.get('/admin/students/profile-reminders/preview', { params: department ? { department } : {} });
   return response.data;
 };
 
 /** POST /api/admin/students/profile-reminders: sends the "complete your profile" reminder now. */
-export const sendProfileReminders = async () => {
-  const response = await axiosClient.post('/admin/students/profile-reminders');
+export const sendProfileReminders = async (department = '') => {
+  const response = await axiosClient.post('/admin/students/profile-reminders', null, { params: department ? { department } : {} });
   return response.data;
 };
 

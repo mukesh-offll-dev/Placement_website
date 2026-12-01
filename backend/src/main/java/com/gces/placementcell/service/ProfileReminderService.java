@@ -73,6 +73,15 @@ public class ProfileReminderService {
     /** Reminds every student who is due one. Returns how many were reminded. */
     @Transactional
     public int sendReminders() {
+        return sendReminders(null, null);
+    }
+
+    /**
+     * Reminds the students who are due one, optionally only one department (code or name) and/or one batch.
+     * Blank filters mean "everyone". Returns how many were reminded.
+     */
+    @Transactional
+    public int sendReminders(String department, String batch) {
         Long senderId = userRepository.findByRoleAndIsActiveTrueAndIsDeletedFalse(UserRole.ADMIN).stream()
                 .map(User::getId).findFirst().orElse(null);
         if (senderId == null) {
@@ -81,7 +90,8 @@ public class ProfileReminderService {
         }
 
         LocalDateTime now = LocalDateTime.now();
-        List<StudentProfile> due = studentProfileRepository.findNeedingProfileReminder(now.minusDays(intervalDays));
+        List<StudentProfile> due = filterByScope(
+                studentProfileRepository.findNeedingProfileReminder(now.minusDays(intervalDays)), department, batch);
         int reminded = 0;
         for (StudentProfile profile : due) {
             List<String> missing = missingItems(profile);
@@ -115,8 +125,13 @@ public class ProfileReminderService {
     /** The same selection as {@link #sendReminders()}, so the officer sees the count before sending. */
     @Transactional(readOnly = true)
     public ReminderPreview preview() {
-        List<StudentProfile> due = studentProfileRepository
-                .findNeedingProfileReminder(LocalDateTime.now().minusDays(intervalDays));
+        return preview(null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ReminderPreview preview(String department, String batch) {
+        List<StudentProfile> due = filterByScope(studentProfileRepository
+                .findNeedingProfileReminder(LocalDateTime.now().minusDays(intervalDays)), department, batch);
         List<ReminderPreview.Entry> entries = new ArrayList<>();
         for (StudentProfile profile : due) {
             List<String> missing = missingItems(profile);
@@ -130,6 +145,21 @@ public class ProfileReminderService {
                     missing));
         }
         return new ReminderPreview(entries.size(), entries.stream().limit(10).toList());
+    }
+
+    /** Keeps students of the given department (code or name) and batch; a blank filter keeps everyone. */
+    static List<StudentProfile> filterByScope(List<StudentProfile> students, String department, String batch) {
+        String dept = department == null ? "" : department.trim();
+        String bat = batch == null ? "" : batch.trim();
+        if (dept.isEmpty() && bat.isEmpty()) {
+            return students;
+        }
+        return students.stream()
+                .filter(p -> dept.isEmpty()
+                        || dept.equalsIgnoreCase(p.getDepartmentCode())
+                        || dept.equalsIgnoreCase(p.getDepartment()))
+                .filter(p -> bat.isEmpty() || bat.equalsIgnoreCase(p.getBatch()))
+                .toList();
     }
 
     /** The profile details a placement cell needs that this student has not filled in yet. */

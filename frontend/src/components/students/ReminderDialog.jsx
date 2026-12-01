@@ -8,26 +8,28 @@ import { toastError, toastSuccess } from '../../utils/toast';
  * is missing) before anything is sent. Each student gets an in-app notification and an email, and
  * nobody is reminded more than once a week.
  */
-export default function ReminderDialog({ onClose }) {
+export default function ReminderDialog({ departments = [], onClose }) {
+  const [department, setDepartment] = useState('');
   const [state, setState] = useState({ status: 'loading', data: null, message: '' });
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
     let active = true;
-    previewProfileReminders()
+    setState({ status: 'loading', data: null, message: '' });
+    previewProfileReminders(department)
       .then((data) => active && setState({ status: 'ready', data, message: '' }))
       .catch((err) => active && setState({ status: 'error', data: null, message: err?.message || 'Could not load the reminder list.' }));
     return () => {
       active = false;
     };
-  }, []);
+  }, [department]);
 
   const count = state.data?.count ?? 0;
 
   const send = async () => {
     setSending(true);
     try {
-      const result = await sendProfileReminders();
+      const result = await sendProfileReminders(department);
       const sent = typeof result === 'number' ? result : Number(result?.data ?? result ?? 0);
       toastSuccess(sent > 0 ? `${sent} student${sent === 1 ? '' : 's'} reminded to complete their profile.` : 'Nobody needed a reminder.');
       onClose();
@@ -46,7 +48,7 @@ export default function ReminderDialog({ onClose }) {
             <span className="p-2 rounded-xl bg-blue-50 text-blue-600"><Bell className="w-5 h-5" /></span>
             <div>
               <h3 id="reminder-title" className="font-bold text-lg text-gray-900">Remind incomplete profiles</h3>
-              <p className="text-xs text-gray-500 mt-0.5">Each student gets a notification and an email listing what is missing.</p>
+              <p className="text-xs text-gray-500 mt-0.5">Pick a department or send to all. Each student gets a notification and an email listing what is missing.</p>
             </div>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100">
@@ -55,6 +57,20 @@ export default function ReminderDialog({ onClose }) {
         </div>
 
         <div className="px-5 py-4 overflow-y-auto">
+          {departments.length > 0 && (
+            <label className="block mb-4 text-sm font-medium text-gray-700">
+              Department
+              <select
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                disabled={sending}
+                className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white"
+              >
+                <option value="">All departments</option>
+                {departments.map((d) => <option key={d.id} value={d.code}>{d.code}{d.name ? ` · ${d.name}` : ''}</option>)}
+              </select>
+            </label>
+          )}
           {state.status === 'loading' && (
             <p className="flex items-center gap-2 text-sm text-gray-500 py-6 justify-center" role="status">
               <Loader2 className="w-4 h-4 animate-spin" /> Counting students…

@@ -218,14 +218,18 @@ public class AdminStudentController {
 
     /** GET /api/admin/students/profile-reminders/preview: how many students a reminder would reach (sends nothing). */
     @GetMapping("/profile-reminders/preview")
-    public ResponseEntity<ApiResponse<ProfileReminderService.ReminderPreview>> previewProfileReminders() {
-        return ResponseEntity.ok(ApiResponse.success(profileReminderService.preview()));
+    public ResponseEntity<ApiResponse<ProfileReminderService.ReminderPreview>> previewProfileReminders(
+            @RequestParam(required = false) String department,
+            @RequestParam(required = false) String batch) {
+        return ResponseEntity.ok(ApiResponse.success(profileReminderService.preview(department, batch)));
     }
 
     /** POST /api/admin/students/profile-reminders: sends the "complete your profile" reminder now. */
     @PostMapping("/profile-reminders")
-    public ResponseEntity<ApiResponse<Integer>> sendProfileReminders() {
-        int reminded = profileReminderService.sendReminders();
+    public ResponseEntity<ApiResponse<Integer>> sendProfileReminders(
+            @RequestParam(required = false) String department,
+            @RequestParam(required = false) String batch) {
+        int reminded = profileReminderService.sendReminders(department, batch);
         return ResponseEntity.ok(ApiResponse.success(reminded + " student(s) reminded", reminded));
     }
 
