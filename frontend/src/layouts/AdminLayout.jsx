@@ -17,6 +17,7 @@ import { toastSuccess, toastError } from '../utils/toast';
 import notificationService from '../services/api/notificationService';
 import useUnreadNotifications, { notifyNotificationsChanged } from '../hooks/useUnreadNotifications';
 import usePendingVerifications from '../hooks/usePendingVerifications';
+import useSessionGuard from '../hooks/useSessionGuard';
 import { getAdminVerificationSummary } from '../services/api/adminService';
 
 const breadcrumbMap = {
@@ -51,6 +52,7 @@ export default function AdminLayout() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifs, setNotifs] = useState([]);
   const { count: unreadCount } = useUnreadNotifications();
+  useSessionGuard();
   const location = useLocation();
   const notifRef = useRef(null);
   const { user, role } = useAuth();

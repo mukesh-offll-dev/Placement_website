@@ -12,8 +12,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import com.gces.placementcell.service.PasswordResetService;
 import org.springframework.stereotype.Component;
 
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.Locale;
 
 /**
@@ -34,11 +37,12 @@ public class AdminDataInitializer implements CommandLineRunner {
     private final UserRepository userRepository;
     private final AdminProfileRepository adminProfileRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PasswordResetService passwordResetService;
 
-    @Value("${app.admin.default-email:admin@gces.edu}")
+    @Value("${app.admin.default-email:}")
     private String defaultEmail;
 
-    @Value("${app.admin.default-password:Admin@1234}")
+    @Value("${app.admin.default-password:}")
     private String defaultPassword;
 
     @Value("${app.admin.default-name:Administrator}")
@@ -46,14 +50,13 @@ public class AdminDataInitializer implements CommandLineRunner {
 
     public AdminDataInitializer(UserRepository userRepository,
                                 AdminProfileRepository adminProfileRepository,
-                                PasswordEncoder passwordEncoder) {
+                                PasswordEncoder passwordEncoder,
+                                PasswordResetService passwordResetService) {
         this.userRepository = userRepository;
         this.adminProfileRepository = adminProfileRepository;
         this.passwordEncoder = passwordEncoder;
+        this.passwordResetService = passwordResetService;
     }
-
-    /** The built-in fallback; using it on a reachable server is a security risk. */
-    private static final String BUILT_IN_DEFAULT_PASSWORD = "Admin@1234";
 
     @Override
     public void run(String... args) {
@@ -74,22 +77,25 @@ public class AdminDataInitializer implements CommandLineRunner {
             return;
         }
 
+        // There is no built-in password. With DEFAULT_ADMIN_PASSWORD the operator chose it; without it the
+        // account is created with a random password nobody knows, and a one-time link to set a real one
+        // is emailed to DEFAULT_ADMIN_EMAIL (the same flow as "Forgot password"). Only the owner of that
+        // mailbox can finish setting the account up.
+        boolean operatorPassword = defaultPassword != null && !defaultPassword.isBlank();
+        String initialPassword = operatorPassword ? defaultPassword : randomUnusablePassword();
+
         log.info("No active admin account found in database. Initializing default admin: {}", email);
-        if (BUILT_IN_DEFAULT_PASSWORD.equals(defaultPassword)) {
-            // The admin portal has no forced first-login password change (that flow is student-only),
-            // so mustChangePassword is not set; warn loudly instead.
-            log.warn("The default admin was created with the BUILT-IN default password. "
-                    + "Set DEFAULT_ADMIN_PASSWORD, or change this admin's password immediately.");
-        }
 
         User adminUser = User.builder()
                 .email(email)
-                .passwordHash(passwordEncoder.encode(defaultPassword))
+                .passwordHash(passwordEncoder.encode(initialPassword))
                 .role(UserRole.ADMIN)
                 .accountStatus(AccountStatus.ACTIVE)
                 .isActive(true)
                 .isEmailVerified(true)
                 .isDeleted(false)
+                // The configured password is a bootstrap value: the admin must replace it at first sign-in.
+                .mustChangePassword(true)
                 .build();
         adminUser = userRepository.save(adminUser);
 
@@ -100,5 +106,18 @@ public class AdminDataInitializer implements CommandLineRunner {
                 .build());
 
         log.info("Default admin account created successfully.");
+        if (!operatorPassword) {
+            passwordResetService.requestReset(email);
+            log.warn("DEFAULT_ADMIN_PASSWORD is not set: a link to choose the admin password was emailed to the configured "
+                    + "admin address. If it does not arrive, check EMAILJS_* and APP_FRONTEND_URL, then use \"Forgot password\" "
+                    + "on the admin sign-in page.");
+        }
+    }
+
+    /** 32 random bytes, never shown or stored anywhere: the account cannot be signed into until a link sets a password. */
+    private static String randomUnusablePassword() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }

@@ -10,7 +10,8 @@ import {
   Building2,
   ShieldCheck,
   History,
-  KeyRound,
+  Settings,
+  UserCog,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import BrandLogo from './BrandLogo';
@@ -23,6 +24,7 @@ const navItems = [
   { to: '/admin/students', icon: Users, label: 'Students' },
   { to: '/admin/jobs', icon: Briefcase, label: 'Job Drives' },
   { to: '/admin/departments', icon: Building2, label: 'Departments & Faculty', adminOnly: true },
+  { to: '/admin/officers', icon: UserCog, label: 'Placement Officers', adminOnly: true },
   { to: '/admin/verifications', icon: ShieldCheck, label: 'Verifications', adminOnly: true, badge: 'pending' },
   { to: '/admin/audit-logs', icon: History, label: 'Audit Log', adminOnly: true },
   { to: '/admin/notifications', icon: Bell, label: 'Notifications', badge: 'unread' },
@@ -115,18 +117,18 @@ export default function AdminSidebar({ mobileOpen = false, onCloseMobile = () =>
                 {currentUser?.fullName || 'Placement Officer'}
               </p>
               <p className="text-[10px] text-gray-500 truncate">
-                {currentUser?.email || 'admin@gces.edu'}
+                {currentUser?.email || ''}
               </p>
             </div>
           </div>
           <NavLink
-            to="/admin/change-password"
+            to="/admin/account"
             onClick={onCloseMobile}
-            title="Change password"
-            aria-label="Change password"
+            title="Account settings"
+            aria-label="Account settings"
             className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors shrink-0"
           >
-            <KeyRound className="w-4 h-4" />
+            <Settings className="w-4 h-4" />
           </NavLink>
           <button
             onClick={handleLogout}

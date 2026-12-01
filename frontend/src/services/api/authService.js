@@ -213,6 +213,22 @@ export const changeStaffPassword = async ({ currentPassword, newPassword } = {})
 };
 
 /**
+ * The signed-in admin changes their own sign-in email. The server re-checks the current password and
+ * returns a fresh token for the new email, which is stored here so the session carries on.
+ * PUT /api/admin/account/email
+ * @param {{ currentPassword: string, newEmail: string }} data
+ */
+export const changeAdminEmail = async ({ currentPassword, newEmail } = {}) => {
+  const response = await axiosClient.put('/admin/account/email', { currentPassword, newEmail });
+  const authData = response?.data;
+  if (authData?.token) {
+    storeAuth(authData);
+    resetAuthRedirectGuard();
+  }
+  return authData;
+};
+
+/**
  * Ask for a password reset link by email. The identifier is an email address (any role) or a
  * student's register number. The server answers the same way whether or not an account matches.
  * POST /api/auth/forgot-password
@@ -308,6 +324,7 @@ const authService = {
   completeFirstLogin,
   changePassword,
   changeStaffPassword,
+  changeAdminEmail,
   requestPasswordReset,
   resetPassword,
   registerAdmin,

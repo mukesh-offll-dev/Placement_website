@@ -139,10 +139,18 @@ public class TokenProvider {
     public void evictUser(Long id, String email) {
         if (id != null) {
             userCache.remove("id:" + id);
+            evictionListeners.forEach(listener -> listener.accept(id));
         }
         if (email != null) {
             userCache.remove("email:" + email.toLowerCase());
         }
+    }
+
+    /** Called with the user id whenever an account change evicts that user (see SessionEvents). */
+    private final java.util.List<java.util.function.Consumer<Long>> evictionListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public void addEvictionListener(java.util.function.Consumer<Long> listener) {
+        evictionListeners.add(listener);
     }
 
     private record CachedUser(User user, long expiresAtMs) {

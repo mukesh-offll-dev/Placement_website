@@ -389,6 +389,30 @@ export const enableFacultyAccount = async (id) => payloadOf(await axiosClient.pa
 export const resetFacultyPassword = async (id) =>
   payloadOf(await axiosClient.post(`/admin/faculty/${id}/reset-password`));
 
+// ------------------------------------------------------------------ admin account (recovery email)
+
+/** GET /api/admin/account -> {email, name, recoveryEmail|null} */
+export const getAdminAccount = async () => payloadOf(await axiosClient.get('/admin/account'));
+
+/** PUT /api/admin/account/recovery-email; a blank recoveryEmail removes it. The current password is required. */
+export const setAdminRecoveryEmail = async ({ currentPassword, recoveryEmail }) =>
+  payloadOf(await axiosClient.put('/admin/account/recovery-email', { currentPassword, recoveryEmail: recoveryEmail || '' }));
+
+// ------------------------------------------------------------------ placement officers (ADMIN only)
+
+export const getOfficers = async () => payloadOf(await axiosClient.get('/admin/officers'));
+
+/** POST /api/admin/officers -> {officer, temporaryPassword|null}; the password only when the server generated it. */
+export const createOfficer = async (body) => payloadOf(await axiosClient.post('/admin/officers', body));
+
+export const updateOfficer = async (id, body) => payloadOf(await axiosClient.put(`/admin/officers/${id}`, body));
+export const disableOfficer = async (id) => payloadOf(await axiosClient.patch(`/admin/officers/${id}/disable`));
+export const enableOfficer = async (id) => payloadOf(await axiosClient.patch(`/admin/officers/${id}/enable`));
+export const deleteOfficer = async (id) => payloadOf(await axiosClient.delete(`/admin/officers/${id}`));
+
+/** POST /api/admin/officers/{id}/reset-password -> {officer, temporaryPassword} */
+export const resetOfficerPassword = async (id) => payloadOf(await axiosClient.post(`/admin/officers/${id}/reset-password`));
+
 // ------------------------------------------------------------------ verifications (ADMIN fallback)
 
 export const getAdminVerifications = async (filters = {}) =>
@@ -426,6 +450,15 @@ const adminService = {
   disableFacultyAccount,
   enableFacultyAccount,
   resetFacultyPassword,
+  getAdminAccount,
+  setAdminRecoveryEmail,
+  getOfficers,
+  createOfficer,
+  updateOfficer,
+  disableOfficer,
+  enableOfficer,
+  deleteOfficer,
+  resetOfficerPassword,
   getAdminVerifications,
   getAdminVerificationSummary,
   getAdminVerification,

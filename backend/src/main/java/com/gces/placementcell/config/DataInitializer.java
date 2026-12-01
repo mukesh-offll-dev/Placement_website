@@ -21,6 +21,8 @@ import java.util.List;
 @RequiredArgsConstructor
 // Demo data (sample jobs and students) is strictly opt-in: it only runs when APP_DATA_INIT_ENABLED=true.
 @ConditionalOnProperty(name = "app.data-init.enabled", havingValue = "true", matchIfMissing = false)
+// The bean does not even exist under a production profile; DemoDataGuard is the second, runtime check.
+@org.springframework.context.annotation.Profile("!prod & !production")
 public class DataInitializer implements CommandLineRunner {
 
     private final UserRepository userRepository;
@@ -34,10 +36,14 @@ public class DataInitializer implements CommandLineRunner {
     private final CompanyRepository companyRepository;
     private final JobApplicationRepository jobApplicationRepository;
     private final PasswordEncoder passwordEncoder;
+    private final DemoDataGuard demoDataGuard;
 
     @Override
     @Transactional
     public void run(String... args) {
+        if (!demoDataGuard.allowed("Demo data initialisation")) {
+            return;
+        }
         if (studentProfileRepository.count() > 0) {
             log.info("Database already contains data, skipping initialization.");
             return;

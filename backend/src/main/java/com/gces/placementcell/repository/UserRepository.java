@@ -21,6 +21,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEmail(String email);
 
+    /** Case-insensitive: older rows may hold mixed-case addresses, which an exact lookup would miss. */
+    List<User> findAllByEmailIgnoreCase(String email);
+
     Optional<User> findByEmailAndIsDeletedFalse(String email);
 
     /**

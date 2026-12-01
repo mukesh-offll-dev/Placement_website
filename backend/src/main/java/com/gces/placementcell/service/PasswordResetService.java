@@ -95,11 +95,11 @@ public class PasswordResetService {
     }
 
     /** Where a reset link goes, and who it is for. */
-    private record Target(User user, StudentProfile profile, String deliveryEmail) {
+    private record Target(User user, StudentProfile profile, String deliveryEmail, String signInEmail) {
     }
 
     /** A link that was just created, to be mailed once the transaction has committed. */
-    private record Issued(String deliveryEmail, String name, String rawToken) {
+    private record Issued(String deliveryEmail, String name, String rawToken, String signInEmail) {
     }
 
     /**
@@ -115,7 +115,11 @@ public class PasswordResetService {
         if (issued != null) {
             // Outside the transaction: the row must be committed before the link can be used,
             // and the mail call must not hold the request.
-            resetMailer.sendResetEmail(issued.deliveryEmail(), issued.name(), issued.rawToken());
+            if (issued.signInEmail() == null) {
+                resetMailer.sendResetEmail(issued.deliveryEmail(), issued.name(), issued.rawToken());
+            } else {
+                resetMailer.sendResetEmail(issued.deliveryEmail(), issued.name(), issued.rawToken(), issued.signInEmail());
+            }
         }
     }
 
@@ -141,7 +145,7 @@ public class PasswordResetService {
                 .expiresAt(now.plusMinutes(tokenMinutes))
                 .build());
         log.info("Password reset link issued: userId={} role={}", user.getId(), user.getRole());
-        return new Issued(target.deliveryEmail(), displayNames.nameOf(user), raw);
+        return new Issued(target.deliveryEmail(), displayNames.nameOf(user), raw, target.signInEmail());
     }
 
     /** Retires every link of this user that is still open, so only the newest one works. */
@@ -160,6 +164,13 @@ public class PasswordResetService {
             if (user != null && user.isStudent()) {
                 profile = studentProfileRepository.findByUserId(user.getId()).orElse(null);
             }
+            if (user == null) {
+                // An admin who forgot (or lost) their sign-in email can ask with the recovery email they registered.
+                Optional<Target> recovery = resolveByRecoveryEmail(identifier);
+                if (recovery.isPresent()) {
+                    return recovery;
+                }
+            }
         } else {
             String registerNumber = StudentIdentity.normalize(identifier);
             profile = studentProfileRepository.findByRollNo(registerNumber).orElse(null);
@@ -169,7 +180,37 @@ public class PasswordResetService {
             return Optional.empty();
         }
         String email = deliverableEmail(profile, user);
-        return email == null ? Optional.empty() : Optional.of(new Target(user, profile, email));
+        return email == null ? Optional.empty() : Optional.of(new Target(user, profile, email, null));
+    }
+
+    /**
+     * An active admin whose registered recovery email is exactly this address. The link goes to that
+     * address only, so receiving it proves control of the mailbox the admin registered; the mail also
+     * names the sign-in email. Ambiguous matches (more than one admin) are ignored.
+     */
+    private Optional<Target> resolveByRecoveryEmail(String identifier) {
+        if (adminProfileRepository == null) {
+            return Optional.empty();
+        }
+        var matches = adminProfileRepository.findAllByContactEmailIgnoreCase(identifier.trim()).stream()
+                .filter(p -> p.getUser() != null
+                        && UserRole.ADMIN.equals(p.getUser().getRole())
+                        && !Boolean.TRUE.equals(p.getUser().getIsDeleted())
+                        && p.getUser().isAccountActive())
+                .toList();
+        if (matches.size() != 1) {
+            return Optional.empty();
+        }
+        var profile = matches.get(0);
+        return Optional.of(new Target(profile.getUser(), null, profile.getContactEmail().trim(), profile.getUser().getEmail()));
+    }
+
+    /** Optional so existing unit tests can build this service without it; Spring always supplies it. */
+    private com.gces.placementcell.repository.AdminProfileRepository adminProfileRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAdminProfileRepository(com.gces.placementcell.repository.AdminProfileRepository repository) {
+        this.adminProfileRepository = repository;
     }
 
     /**

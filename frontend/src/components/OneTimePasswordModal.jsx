@@ -9,7 +9,7 @@ import { toastError } from '../utils/toast';
  *
  * @param {{ open: boolean, password: string, account?: { fullName?: string, email?: string }, title?: string, onClose: () => void }} props
  */
-export default function OneTimePasswordModal({ open, password, account, title = 'Temporary password', onClose }) {
+export default function OneTimePasswordModal({ open, password, account, title = 'Temporary password', holder = 'faculty member', signInPath = '/faculty/login', onClose }) {
   const [copied, setCopied] = useState(false);
   if (!open || !password) return null;
 
@@ -34,7 +34,7 @@ export default function OneTimePasswordModal({ open, password, account, title = 
         <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 text-amber-900 text-sm px-3 py-2.5 rounded-lg" role="alert">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" />
           <p>
-            <strong>Shown only once.</strong> Copy it now and share it with the faculty member securely. It cannot be
+            <strong>Shown only once.</strong> Copy it now and share it with the {holder} securely. It cannot be
             displayed again; if it is lost, reset the password.
           </p>
         </div>
@@ -59,7 +59,7 @@ export default function OneTimePasswordModal({ open, password, account, title = 
               {copied ? 'Copied' : 'Copy'}
             </button>
           </div>
-          <p className="text-xs text-gray-500 mt-1.5">They will be asked to choose a new password the first time they sign in at /faculty/login.</p>
+          <p className="text-xs text-gray-500 mt-1.5">They will be asked to choose a new password the first time they sign in at {signInPath}.</p>
         </div>
         <div className="flex justify-end pt-1">
           <button type="button" onClick={close} className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 font-medium">

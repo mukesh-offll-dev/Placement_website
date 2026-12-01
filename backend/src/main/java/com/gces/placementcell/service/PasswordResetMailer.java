@@ -27,23 +27,35 @@ public class PasswordResetMailer {
         this.tokenMinutes = Math.max(1, tokenMinutes);
     }
 
-    @Async
     public void sendResetEmail(String toEmail, String toName, String rawToken) {
+        sendResetEmail(toEmail, toName, rawToken, null);
+    }
+
+    /** {@code signInEmail} is named in the mail when the link went to a recovery address instead of the sign-in one. */
+    @Async
+    public void sendResetEmail(String toEmail, String toName, String rawToken, String signInEmail) {
         if (!mailer.isConfigured()) {
             log.warn("A password reset was requested but EmailJS is not configured (EMAILJS_*), so no email was sent.");
             return;
         }
         try {
-            mailer.send(toEmail, toName, "Reset your GCE Srirangam placement portal password", buildBody(toName, rawToken));
+            mailer.send(toEmail, toName, "Reset your GCE Srirangam placement portal password", buildBody(toName, rawToken, signInEmail));
         } catch (EmailJsMailer.EmailDeliveryException ex) {
             log.warn("Could not send a password reset email: {}", ex.getMessage());
         }
     }
 
     String buildBody(String name, String rawToken) {
+        return buildBody(name, rawToken, null);
+    }
+
+    String buildBody(String name, String rawToken, String signInEmail) {
+        String signIn = signInEmail == null || signInEmail.isBlank() ? ""
+                : "Your sign-in email for this account is: " + signInEmail.trim() + "\n\n";
         return "Hello" + (name == null || name.isBlank() ? "" : " " + name.trim()) + ",\n\n"
                 + "We received a request to reset the password of your placement portal account.\n\n"
                 + "Reset your password: " + frontendUrl + "/reset-password?token=" + rawToken + "\n\n"
+                + signIn
                 + "This link works once and expires in " + tokenMinutes + " minutes.\n"
                 + "If you did not ask for this, ignore this email; your password stays the same.\n\n"
                 + "GCE Srirangam Placement Cell\n";

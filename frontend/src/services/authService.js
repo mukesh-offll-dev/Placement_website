@@ -28,6 +28,7 @@ export {
   completeFirstLogin,
   changePassword,
   changeStaffPassword,
+  changeAdminEmail,
   requestPasswordReset,
   resetPassword,
   registerAdmin,

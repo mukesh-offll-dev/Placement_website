@@ -22,6 +22,8 @@ import AdminManageStudents from './pages/AdminManageStudents';
 import AdminApplications from './pages/AdminApplications';
 import AdminJobDriveForm from './pages/AdminJobDriveForm';
 import AdminDepartmentsPage from './pages/AdminDepartmentsPage';
+import AdminOfficersPage from './pages/AdminOfficersPage';
+import AdminAccountPage from './pages/AdminAccountPage';
 import AdminAuditLogs from './pages/AdminAuditLogs';
 import { AdminVerifications, AdminVerificationReview } from './pages/AdminVerificationPages';
 import FacultyDashboard from './pages/FacultyDashboard';
@@ -122,9 +124,11 @@ export default function App() {
           <Route path="/admin/jobs/new" element={<AdminJobDriveForm />} />
           <Route path="/admin/jobs/:id/edit" element={<AdminJobDriveForm />} />
           <Route path="/admin/notifications" element={<NotificationsPage />} />
+          <Route path="/admin/account" element={<AdminAccountPage />} />
           {/* ADMIN only (officers are sent back to their dashboard; the backend refuses them too). */}
           <Route element={<ProtectedRoute allowedRole="ADMIN" redirectTo="/admin/login" />}>
             <Route path="/admin/departments" element={<AdminDepartmentsPage />} />
+            <Route path="/admin/officers" element={<AdminOfficersPage />} />
             <Route path="/admin/verifications" element={<AdminVerifications />} />
             <Route path="/admin/verifications/:id" element={<AdminVerificationReview />} />
             <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />

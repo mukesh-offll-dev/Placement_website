@@ -39,7 +39,9 @@ export default function ForgotPasswordPage() {
     }
   };
 
-  const label = allowRegisterNumber ? 'Email address or register number' : 'Email address';
+  const label = allowRegisterNumber
+    ? 'Email address or register number'
+    : role === 'admin' ? 'Sign-in email or recovery email' : 'Email address';
 
   return (
     <AuthShell current="institution" hideSwitcher>

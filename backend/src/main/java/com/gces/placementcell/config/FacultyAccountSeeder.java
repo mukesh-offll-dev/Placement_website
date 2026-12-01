@@ -30,6 +30,7 @@ import java.util.Locale;
 @Component
 @Order(100)
 @ConditionalOnProperty(name = "app.faculty-init.enabled", havingValue = "true")
+@org.springframework.context.annotation.Profile("!prod & !production")
 public class FacultyAccountSeeder implements ApplicationRunner {
 
     private static final List<String> CODES = List.of("CSE", "ECE", "EEE", "MECH", "CIVIL");
@@ -40,22 +41,28 @@ public class FacultyAccountSeeder implements ApplicationRunner {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final String password;
+    private final DemoDataGuard demoDataGuard;
 
     public FacultyAccountSeeder(DepartmentRepository departmentRepository,
                                 FacultyProfileRepository facultyProfileRepository,
                                 UserRepository userRepository,
                                 PasswordEncoder passwordEncoder,
+                                DemoDataGuard demoDataGuard,
                                 @Value("${app.faculty-init.password:${APP_FACULTY_INIT_PASSWORD:" + DEV_DEFAULT + "}}") String password) {
         this.departmentRepository = departmentRepository;
         this.facultyProfileRepository = facultyProfileRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.password = password;
+        this.demoDataGuard = demoDataGuard;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        if (!demoDataGuard.allowed("Dev faculty account seeding")) {
+            return;
+        }
         int created = 0;
         for (String code : CODES) {
             Department department = departmentRepository.findByCodeIgnoreCase(code).orElse(null);

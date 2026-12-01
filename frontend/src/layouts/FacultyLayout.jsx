@@ -5,6 +5,7 @@ import FacultySidebar from '../components/FacultySidebar';
 import { useAuth } from '../context/AuthContext';
 import useUnreadNotifications from '../hooks/useUnreadNotifications';
 import usePendingVerifications from '../hooks/usePendingVerifications';
+import useSessionGuard from '../hooks/useSessionGuard';
 import { getFacultyMe, getFacultyVerificationSummary } from '../services/api/facultyService';
 
 const crumbs = (pathname) => {
@@ -28,6 +29,7 @@ export default function FacultyLayout() {
   const { user } = useAuth();
   const location = useLocation();
   const { count: unreadCount } = useUnreadNotifications();
+  useSessionGuard();
   const { count: pendingCount } = usePendingVerifications(me.faculty?.department ? getFacultyVerificationSummary : null);
 
   useEffect(() => {

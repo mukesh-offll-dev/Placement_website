@@ -1,0 +1,70 @@
+import { useEffect } from 'react';
+import { API_BASE_URL, getCurrentUser, getToken } from '../services/authService.js';
+
+const FALLBACK_MS = 30000;
+const RECONNECT_MS = 5000;
+
+/**
+ * Signs the browser out the moment the signed-in account is deactivated, deleted or changed elsewhere.
+ *
+ * The server pushes a "recheck" message over a server-sent-event stream (/session/events) when such a
+ * change is saved; the browser then asks /auth/me, and a 401 is handled by the shared axios client, which
+ * clears the session and returns to the sign-in page. If the stream is unavailable, a slower poll (and a
+ * check whenever the tab is focused) does the same job. Errors are ignored on purpose: a network blip
+ * must not sign anyone out.
+ */
+export default function useSessionGuard() {
+  useEffect(() => {
+    let stopped = false;
+    let controller = null;
+    let retry = null;
+
+    const check = () => {
+      if (document.hidden) return;
+      Promise.resolve(getCurrentUser()).catch(() => {});
+    };
+
+    const connect = async () => {
+      const token = getToken();
+      if (stopped || !token || typeof fetch !== 'function' || typeof TextDecoder === 'undefined') return;
+      controller = new AbortController();
+      try {
+        const response = await fetch(`${API_BASE_URL}/session/events`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+          signal: controller.signal,
+        });
+        if (response.status === 401) {
+          // The session is already dead: let the shared client sign out and redirect.
+          Promise.resolve(getCurrentUser()).catch(() => {});
+          return;
+        }
+        if (!response.ok || !response.body) throw new Error('stream unavailable');
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (decoder.decode(value, { stream: true }).includes('recheck')) {
+            Promise.resolve(getCurrentUser()).catch(() => {});
+          }
+        }
+      } catch {
+        // fall through to reconnect
+      }
+      if (!stopped) retry = setTimeout(connect, RECONNECT_MS);
+    };
+
+    connect();
+    const timer = setInterval(check, FALLBACK_MS);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      clearTimeout(retry);
+      controller?.abort();
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
+}

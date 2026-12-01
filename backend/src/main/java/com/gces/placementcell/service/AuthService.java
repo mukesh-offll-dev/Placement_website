@@ -19,4 +19,7 @@ public interface AuthService {
 
     /** Replaces the signed-in user's password and clears the forced-change flag; returns a fresh token. */
     AuthResponse changePassword(String email, com.gces.placementcell.dto.request.ChangePasswordRequest request);
+
+    /** Replaces the signed-in user's sign-in email after re-checking their password; returns a fresh token. */
+    AuthResponse changeEmail(String currentEmail, com.gces.placementcell.dto.request.ChangeEmailRequest request);
 }

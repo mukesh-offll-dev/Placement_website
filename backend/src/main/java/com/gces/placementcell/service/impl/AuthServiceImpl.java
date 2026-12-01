@@ -45,6 +45,27 @@ public class AuthServiceImpl implements AuthService {
     /** Optional so the unit tests can build this service without it; Spring always supplies it. */
     private com.gces.placementcell.repository.FacultyProfileRepository facultyProfileRepository;
 
+    /** Optional for the same reason; used to tell the old address and the recovery address about an email change. */
+    private com.gces.placementcell.service.AccountNoticeMailer noticeMailer;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setNoticeMailer(com.gces.placementcell.service.AccountNoticeMailer noticeMailer) {
+        this.noticeMailer = noticeMailer;
+    }
+
+    private void notifyEmailChanged(User user, String oldEmail, String newEmail) {
+        if (noticeMailer == null || !UserRole.ADMIN.equals(user.getRole())) {
+            return;
+        }
+        AdminProfile profile = adminProfileRepository.findByUserId(user.getId()).orElse(null);
+        String name = profile != null ? profile.getName() : null;
+        String recovery = profile != null ? profile.getContactEmail() : null;
+        com.gces.placementcell.service.AccountNoticeMailer.afterCommit(() -> {
+            noticeMailer.sendEmailChanged(oldEmail, name, oldEmail, newEmail, "by the account owner");
+            noticeMailer.sendEmailChanged(recovery, name, oldEmail, newEmail, "by the account owner");
+        });
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setFacultyProfileRepository(com.gces.placementcell.repository.FacultyProfileRepository repository) {
         this.facultyProfileRepository = repository;
@@ -76,6 +97,40 @@ public class AuthServiceImpl implements AuthService {
         tokenProvider.evictUser(user.getId(), user.getEmail());
         log.info("Password changed: userId={} role={}", user.getId(), user.getRole());
         return buildLoginResponse(user, "Password changed successfully");
+    }
+
+    @Override
+    @Transactional
+    public AuthResponse changeEmail(String currentEmail, com.gces.placementcell.dto.request.ChangeEmailRequest request) {
+        User user = userRepository.findByEmailAndIsDeletedFalse(currentEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        // A 400, not a 401: the client treats 401 as "session expired" and signs the user out.
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new BadRequestException("Current password is incorrect");
+        }
+        String next = request.newEmail().trim().toLowerCase(Locale.ROOT);
+        if (StudentIdentity.isPlaceholderEmail(next)) {
+            throw new BadRequestException("Enter a real email address");
+        }
+        if (next.equalsIgnoreCase(user.getEmail())) {
+            throw new BadRequestException("That is already your email address");
+        }
+        // users.email is unique across every row, including deleted ones and other roles.
+        if (!userRepository.findAllByEmailIgnoreCase(next).isEmpty()) {
+            throw new BadRequestException("The email " + next + " is already in use");
+        }
+        String oldEmail = user.getEmail();
+        user.setEmail(next);
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new BadRequestException("The email " + next + " is already in use");
+        }
+        tokenProvider.evictUser(user.getId(), oldEmail);
+        tokenProvider.evictUser(user.getId(), next);
+        notifyEmailChanged(user, oldEmail, next);
+        log.info("Email changed: userId={} role={}", user.getId(), user.getRole());
+        return buildLoginResponse(user, "Email updated");
     }
 
     @Override

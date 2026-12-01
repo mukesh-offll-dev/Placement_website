@@ -75,6 +75,8 @@ public class SecurityConfig {
                 // forwarded to /error and answered 401 — and the frontend treats 401
                 // as an expired session and signs the user out.
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                // A server-sent-event stream completes on an async dispatch that carries no new credentials.
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 // Public dev & infrastructure endpoints
                 .requestMatchers("/h2-console/**").permitAll()
                 .requestMatchers("/actuator/**").permitAll()

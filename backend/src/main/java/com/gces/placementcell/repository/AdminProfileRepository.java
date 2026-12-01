@@ -17,5 +17,8 @@ public interface AdminProfileRepository extends JpaRepository<AdminProfile, Long
 
     boolean existsByUserId(Long userId);
 
+    /** The recovery address (contact_email) is stored lowercase, but match any case. */
+    List<AdminProfile> findAllByContactEmailIgnoreCase(String contactEmail);
+
     List<AdminProfile> findByDepartment(String department);
 }
