@@ -39,6 +39,13 @@ public class NotificationDispatcher {
     private final EmailJsMailer mailer;
     private final boolean mailEnabled;
     private final String frontendUrl;
+    /** Optional: push to the student mobile app. Set by Spring; absent in plain unit tests. */
+    private PushNotificationService pushService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPushService(PushNotificationService pushService) {
+        this.pushService = pushService;
+    }
 
     public NotificationDispatcher(NotificationRepository notificationRepository,
                                   UserRepository userRepository,
@@ -72,28 +79,48 @@ public class NotificationDispatcher {
         if (event.recipientUserIds() == null || event.recipientUserIds().isEmpty()) {
             return 0;
         }
-        List<String> emails = transactionTemplate.execute(status -> store(event));
-        if (emails == null || emails.isEmpty()) {
+        Stored stored = transactionTemplate.execute(status -> store(event));
+        if (stored == null || stored.emails().isEmpty()) {
             return 0;
         }
         if (event.sendEmail()) {
-            sendEmails(event, emails);
+            sendEmails(event, stored.emails());
         }
-        return emails.size();
+        pushToStudents(event, stored);
+        return stored.emails().size();
     }
 
-    /** Saves the notification and its recipient rows; returns the recipients' email addresses. */
-    private List<String> store(UserNotificationEvent event) {
+    /** What store() saved: the recipients' addresses, the students among them, and the notification id. */
+    private record Stored(List<String> emails, List<Long> studentIds, Long notificationId) {
+        static final Stored NONE = new Stored(List.of(), List.of(), null);
+    }
+
+    /** Also pushes the notification to the student mobile app (does nothing until Firebase is configured). */
+    private void pushToStudents(UserNotificationEvent event, Stored stored) {
+        if (pushService == null || !pushService.isConfigured() || stored.studentIds().isEmpty()) {
+            return;
+        }
+        java.util.Map<String, String> data = new java.util.LinkedHashMap<>();
+        data.put("type", String.valueOf(event.type()));
+        if (stored.notificationId() != null) data.put("notificationId", String.valueOf(stored.notificationId()));
+        if (event.linkPath() != null && !event.linkPath().isBlank()) data.put("actionUrl", event.linkPath().trim());
+        if (event.relatedJobId() != null) data.put("jobId", String.valueOf(event.relatedJobId()));
+        pushService.push(stored.studentIds(), truncate(singleLine(event.title()), 200),
+                truncate(event.message(), 1000), data);
+    }
+
+    /** Saves the notification and its recipient rows. */
+    private Stored store(UserNotificationEvent event) {
         User creator = userRepository.findById(event.createdByUserId()).orElse(null);
         if (creator == null) {
             log.warn("Notification '{}' skipped: creating user {} not found.", event.title(), event.createdByUserId());
-            return List.of();
+            return Stored.NONE;
         }
         List<User> recipients = userRepository.findAllById(new HashSet<>(event.recipientUserIds())).stream()
                 .filter(u -> !Boolean.TRUE.equals(u.getIsDeleted()) && !Boolean.FALSE.equals(u.getIsActive()))
                 .toList();
         if (recipients.isEmpty()) {
-            return List.of();
+            return Stored.NONE;
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -116,7 +143,11 @@ public class NotificationDispatcher {
         notificationRepository.save(notification);
 
         // Everyone gets the in-app notification; the emails skip a student's stand-in address.
-        return recipients.stream().map(User::getEmail).filter(Objects::nonNull).toList();
+        return new Stored(
+                recipients.stream().map(User::getEmail).filter(Objects::nonNull).toList(),
+                recipients.stream().filter(u -> com.gces.placementcell.entity.enums.UserRole.STUDENT.equals(u.getRole()))
+                        .map(User::getId).toList(),
+                notification.getId());
     }
 
     private void sendEmails(UserNotificationEvent event, List<String> emails) {

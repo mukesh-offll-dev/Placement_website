@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GCES Placement</string>
+    <string name="channel_name">Placement updates</string>
+    <string name="channel_description">New job drives, application updates, verification results and announcements from the placement cell.</string>
+</resources>
