@@ -291,7 +291,7 @@ public class ProfileVerificationService {
                 "student=" + profile.getId() + ", sections=" + version.getChangedSections());
         notifyStudent(profile, reviewer, "Profile changes approved",
                 "Your profile changes (" + readable(sections) + ") were approved and are now on your official profile."
-                        + (StringUtils.hasText(comment) ? " Comment: " + comment.trim() : ""));
+                        + (StringUtils.hasText(comment) ? "\n\nReviewer's comment: " + sentence(comment) : ""));
         return detail(version);
     }
 
@@ -330,9 +330,18 @@ public class ProfileVerificationService {
         auditService.record(reviewer, "VERIFICATION_REJECT", "PROFILE_VERSION", version.getId(),
                 "student=" + profile.getId());
         notifyStudent(profile, reviewer, "Profile changes need corrections",
-                "Your profile changes were not approved: " + request.comment().trim()
-                        + " Edit your profile and submit it again.");
+                "Your profile changes were not approved.\n\nReviewer's comment: " + sentence(request.comment())
+                        + "\n\nEdit your profile and submit it again.");
         return detail(version);
+    }
+
+    /** A reviewer's comment as a sentence: trimmed, ending in punctuation, so the next line reads right. */
+    static String sentence(String text) {
+        String t = text == null ? "" : text.trim();
+        if (t.isEmpty() || ".!?".indexOf(t.charAt(t.length() - 1)) >= 0) {
+            return t;
+        }
+        return t + ".";
     }
 
     /** Dashboard for a faculty advisor's department. */

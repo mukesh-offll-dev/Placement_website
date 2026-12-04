@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Circle, Eye, EyeOff, KeyRound, LifeBuoy, Loader2, Mail, UserRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { changeAdminEmail, changeStaffPassword, getToken } from '../services/authService.js';
+import { changeAdminEmail, changeStaffPassword, getToken, storeAuth } from '../services/authService.js';
 import { getAdminAccount, setAdminDisplayName, setAdminRecoveryEmail } from '../services/api/adminService';
 import { passwordChecks, validateChangePasswordForm } from '../utils/studentValidation';
 import { validateEmailChange } from '../utils/officerValidation';
@@ -41,11 +41,13 @@ function NameTab({ user, applyAuthData }) {
     setSaving(true);
     try {
       const account = await setAdminDisplayName(next);
-      // Keep the open session; only the displayed name changes.
-      applyAuthData({
-        token: getToken(), userId: user?.id, email: user?.email, role: user?.role,
+      // Keep the open session; only the displayed name changes. Store it too, so a reload keeps it.
+      const authData = {
+        token: getToken(), userId: user?.id ?? user?.userId, email: user?.email, role: user?.role,
         fullName: account?.name || next, setupRequired: user?.setupRequired, passwordChangeRequired: false,
-      });
+      };
+      storeAuth(authData);
+      applyAuthData(authData);
       setName(account?.name || next);
       toastSuccess('Name updated.');
     } catch (err) {

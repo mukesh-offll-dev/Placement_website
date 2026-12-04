@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import axiosClient from './axiosClient.js';
-import { getAllStudents, addTimelineNote } from './adminService.js';
+import { getAllStudents, addTimelineNote, buildSendNotificationPayload } from './adminService.js';
+
+test('buildSendNotificationPayload sends only the fields of the chosen audience', () => {
+  assert.deepEqual(
+    buildSendNotificationPayload({ audience: 'STUDENTS', department: 'CSE', batch: ' 2026 ', jobId: '7', title: ' Hi ', message: ' Msg ', sendEmail: 1 }),
+    { audience: 'STUDENTS', title: 'Hi', message: 'Msg', sendEmail: true, department: 'CSE', batch: '2026' },
+  );
+  assert.deepEqual(
+    buildSendNotificationPayload({ audience: 'STUDENTS', department: '', batch: '  ' }),
+    { audience: 'STUDENTS', title: '', message: '', sendEmail: false },
+  );
+  assert.deepEqual(
+    buildSendNotificationPayload({ audience: 'JOB_APPLICANTS', department: 'CSE', jobId: '7', applicationStatus: 'SHORTLISTED', title: 't', message: 'm' }),
+    { audience: 'JOB_APPLICANTS', title: 't', message: 'm', sendEmail: false, jobId: 7, applicationStatus: 'SHORTLISTED' },
+  );
+});
 
 const originalGet = axiosClient.get;
 const originalPost = axiosClient.post;

@@ -813,3 +813,13 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
 );
 
 CREATE INDEX IF NOT EXISTS idx_password_reset_user_created ON password_reset_tokens (user_id, created_at);
+
+-- Databases created by an earlier build have this table with a boolean "used" column and no
+-- "used_at", so every reset request failed. Add the column the code reads; "used" keeps its
+-- default (false) and is no longer read. Older tokens are long expired, so nothing is backfilled.
+ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS used_at TIMESTAMP NULL;
+
+-- Keep the application status rule in step with ApplicationStatus on databases created earlier.
+ALTER TABLE job_applications DROP CONSTRAINT IF EXISTS chk_app_status;
+ALTER TABLE job_applications ADD CONSTRAINT chk_app_status
+    CHECK (status IN ('APPLIED', 'UNDER_REVIEW', 'SHORTLISTED', 'INTERVIEW', 'REJECTED', 'SELECTED', 'WITHDRAWN'));

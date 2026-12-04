@@ -107,6 +107,11 @@ public interface StudentProfileRepository extends JpaRepository<StudentProfile, 
            "AND (s.placementStatus IS NULL OR s.placementStatus IN :statuses)")
     List<StudentProfile> findNotifiableStudents(@Param("statuses") Collection<PlacementStatus> statuses);
 
+    /** Every student who can currently sign in (live login, active lifecycle), for notifications. */
+    @Query("SELECT s FROM StudentProfile s JOIN FETCH s.user u WHERE u.isDeleted = false AND u.isActive = true " +
+           "AND s.lifecycleStatus = com.gces.placementcell.entity.enums.LifecycleStatus.ACTIVE")
+    List<StudentProfile> findActiveStudents();
+
     /** Students per department code (current students only), for the Departments screen. */
     @Query("SELECT UPPER(s.departmentCode), COUNT(s) FROM StudentProfile s " +
            "WHERE s.departmentCode IS NOT NULL AND s.user.isDeleted = false GROUP BY UPPER(s.departmentCode)")

@@ -52,8 +52,8 @@ public class PasswordResetMailer {
     String buildBody(String name, String rawToken, String signInEmail) {
         String signIn = signInEmail == null || signInEmail.isBlank() ? ""
                 : "Your sign-in email for this account is: " + signInEmail.trim() + "\n\n";
-        return "Hello" + (name == null || name.isBlank() ? "" : " " + name.trim()) + ",\n\n"
-                + "We received a request to reset the password of your placement portal account.\n\n"
+        // No greeting: the EmailJS template adds "Hello <to_name>,".
+        return "We received a request to reset the password of your placement portal account.\n\n"
                 + "Reset your password: " + frontendUrl + "/reset-password?token=" + rawToken + "\n\n"
                 + signIn
                 + "This link works once and expires in " + tokenMinutes + " minutes.\n"

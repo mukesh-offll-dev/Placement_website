@@ -33,7 +33,21 @@ public interface StudentProfileVersionRepository extends JpaRepository<StudentPr
     @Query("SELECT v FROM StudentProfileVersion v WHERE v.id = :id")
     Optional<StudentProfileVersion> findByIdForUpdate(@Param("id") Long id);
 
+    /** [status, count] for one department's students. */
     @Query("SELECT v.status, COUNT(v) FROM StudentProfileVersion v JOIN v.student s "
-            + "WHERE (:code IS NULL OR UPPER(s.departmentCode) = UPPER(:code)) GROUP BY v.status")
-    List<Object[]> countByStatusForDepartment(@Param("code") String departmentCode);
+            + "WHERE UPPER(s.departmentCode) = UPPER(:code) GROUP BY v.status")
+    List<Object[]> countByStatusForDepartmentCode(@Param("code") String departmentCode);
+
+    /** [status, count] across all students. */
+    @Query("SELECT v.status, COUNT(v) FROM StudentProfileVersion v GROUP BY v.status")
+    List<Object[]> countByStatusForAll();
+
+    /**
+     * [status, count], for one department or (code null) for everyone. Two queries rather than
+     * ":code IS NULL OR ...": PostgreSQL types an untyped null parameter as bytea, and UPPER(bytea)
+     * does not exist, so that form fails on the real database while passing on H2.
+     */
+    default List<Object[]> countByStatusForDepartment(String departmentCode) {
+        return departmentCode == null ? countByStatusForAll() : countByStatusForDepartmentCode(departmentCode);
+    }
 }

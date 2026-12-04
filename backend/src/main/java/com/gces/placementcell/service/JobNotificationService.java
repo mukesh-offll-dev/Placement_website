@@ -241,8 +241,8 @@ public class JobNotificationService {
 
     private String buildBody(Alert alert, Recipient recipient) {
         StringBuilder body = new StringBuilder();
-        body.append("Hi ").append(recipient.firstName()).append(",\n\n")
-                .append("A new placement drive that matches your profile has been posted.\n\n")
+        // No greeting: the EmailJS template adds "Hello <to_name>," (to_name is the first name).
+        body.append("A new placement drive that matches your profile has been posted.\n\n")
                 .append("Company: ").append(alert.company()).append('\n')
                 .append("Role: ").append(alert.role()).append('\n');
         appendIfPresent(body, "Location", alert.location());

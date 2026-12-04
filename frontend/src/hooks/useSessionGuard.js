@@ -3,6 +3,10 @@ import { API_BASE_URL, getCurrentUser, getToken } from '../services/authService.
 
 const FALLBACK_MS = 30000;
 const RECONNECT_MS = 5000;
+// The push is sent as soon as the change is saved, which can be before the browser has received the
+// reply to its own request. When the user changed their own email or password, that reply carries the
+// new token: checking at once would use the old one, get a 401 and sign them out. Wait briefly first.
+const RECHECK_DELAY_MS = 1500;
 
 /**
  * Signs the browser out the moment the signed-in account is deactivated, deleted or changed elsewhere.
@@ -18,6 +22,14 @@ export default function useSessionGuard() {
     let stopped = false;
     let controller = null;
     let retry = null;
+    let pending = null;
+
+    const recheckSoon = () => {
+      clearTimeout(pending);
+      pending = setTimeout(() => {
+        if (!stopped) Promise.resolve(getCurrentUser()).catch(() => {});
+      }, RECHECK_DELAY_MS);
+    };
 
     const check = () => {
       if (document.hidden) return;
@@ -44,9 +56,7 @@ export default function useSessionGuard() {
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
-          if (decoder.decode(value, { stream: true }).includes('recheck')) {
-            Promise.resolve(getCurrentUser()).catch(() => {});
-          }
+          if (decoder.decode(value, { stream: true }).includes('recheck')) recheckSoon();
         }
       } catch {
         // fall through to reconnect
@@ -62,6 +72,7 @@ export default function useSessionGuard() {
       stopped = true;
       clearInterval(timer);
       clearTimeout(retry);
+      clearTimeout(pending);
       controller?.abort();
       window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', check);

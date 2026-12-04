@@ -62,7 +62,9 @@ public class EmailJsMailer {
         }
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("to_email", toEmail);
-        params.put("to_name", toName == null || toName.isBlank() ? "Student" : toName);
+        // The EmailJS template opens with "Hello {{to_name}},", so bodies carry no greeting of their own.
+        // Unknown names read "Hello there," rather than "Hello Student," (staff get mail too).
+        params.put("to_name", toName == null || toName.isBlank() ? "there" : toName.trim());
         // A subject is one line; the body may have line breaks.
         params.put("subject", subject == null ? "" : subject.replaceAll("[\\r\\n]+", " ").trim());
         params.put("message", body);

@@ -1,0 +1,38 @@
+package com.gces.placementcell.dto.request;
+
+import com.gces.placementcell.entity.enums.ApplicationStatus;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+/**
+ * POST /admin/notifications/send (and /preview). A notification written by an admin or placement
+ * officer, sent in-app and optionally by email.
+ *
+ * @param audience          STUDENTS (filtered by department and batch) or JOB_APPLICANTS (one job's applicants)
+ * @param department        STUDENTS: department code or name; blank = every department
+ * @param batch             STUDENTS: batch; blank = every batch
+ * @param jobId             JOB_APPLICANTS: the job drive
+ * @param applicationStatus JOB_APPLICANTS: only applicants in this status; null = everyone except withdrawn
+ */
+public record SendNotificationRequest(
+        @NotNull(message = "Choose who receives the notification")
+        Audience audience,
+
+        @Size(max = 100) String department,
+        @Size(max = 20) String batch,
+        Long jobId,
+        ApplicationStatus applicationStatus,
+
+        @NotBlank(message = "Title is required")
+        @Size(max = 150, message = "Title cannot exceed 150 characters")
+        String title,
+
+        @NotBlank(message = "Message is required")
+        @Size(max = 2000, message = "Message cannot exceed 2000 characters")
+        String message,
+
+        boolean sendEmail
+) {
+    public enum Audience { STUDENTS, JOB_APPLICANTS }
+}

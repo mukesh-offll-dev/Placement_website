@@ -10,8 +10,10 @@ import {
   AlertTriangle,
   ShieldCheck,
   ArrowRight,
+  Send,
 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import SendNotificationPanel from '../components/SendNotificationPanel';
 import notificationService from '../services/api/notificationService';
 import EmptyState from '../components/EmptyState';
 import { ListRowSkeleton } from '../components/Skeleton';
@@ -88,6 +90,14 @@ export default function NotificationsPage() {
   const navigate = useNavigate();
   const isAdmin = role === 'ADMIN' || role === 'PLACEMENT_OFFICER';
   const isFaculty = role === 'FACULTY_ADVISOR';
+  // Admins and officers also get a Send tab (kept in ?tab=).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = isAdmin && searchParams.get('tab') === 'send' ? 'send' : 'inbox';
+  const selectTab = (value) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', value);
+    setSearchParams(next, { replace: true });
+  };
   const [notifs, setNotifs] = useState([]);
   const [activeFilter, setActiveFilter] = useState('All');
   const [loading, setLoading] = useState(true);
@@ -211,7 +221,7 @@ export default function NotificationsPage() {
     <main className="flex-1 px-4 md:px-8 py-4 md:py-6 max-w-5xl w-full mx-auto overflow-x-hidden">
       <div className="flex items-center justify-between gap-3 mb-1">
         <h2 className="text-xl md:text-2xl font-extrabold text-[#0F172A] tracking-tight">Notifications</h2>
-        {unreadCount > 0 && (
+        {tab === 'inbox' && unreadCount > 0 && (
           <button
             onClick={markAllRead}
             className="text-xs sm:text-sm font-bold text-[#1D4ED8] hover:text-[#1E3A8A] bg-[#E0EAFF] px-3 py-1.5 rounded-full transition-colors cursor-pointer"
@@ -220,6 +230,34 @@ export default function NotificationsPage() {
           </button>
         )}
       </div>
+      {isAdmin && (
+        <div role="tablist" aria-label="Notifications" className="flex gap-1 border-b border-gray-200 mb-4 mt-2 overflow-x-auto overflow-y-hidden">
+          {[['inbox', 'Inbox', Bell], ['send', 'Send', Send]].map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() => selectTab(value)}
+              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px whitespace-nowrap transition-colors ${
+                tab === value ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <Icon className="w-4 h-4" /> {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === 'send' ? (
+        <>
+          <p className="text-[#475569] text-sm mb-5">
+            Write a notification for students or for the applicants of a job drive. It appears in their Notifications, and optionally by email.
+          </p>
+          <SendNotificationPanel />
+        </>
+      ) : (
+      <>
       <p className="text-[#475569] text-sm mb-5">
         {loading
           ? 'Loading notifications...'
@@ -379,6 +417,8 @@ export default function NotificationsPage() {
             );
           })}
         </div>
+      )}
+      </>
       )}
     </main>
   );

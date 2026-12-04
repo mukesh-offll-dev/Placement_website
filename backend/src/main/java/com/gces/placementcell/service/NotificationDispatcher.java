@@ -149,7 +149,8 @@ public class NotificationDispatcher {
     }
 
     private String buildBody(UserNotificationEvent event) {
-        StringBuilder body = new StringBuilder("Hello,\n\n").append(event.message()).append('\n');
+        // No greeting: the EmailJS template adds "Hello <to_name>,".
+        StringBuilder body = new StringBuilder(event.message()).append('\n');
         if (event.linkPath() != null && !event.linkPath().isBlank()) {
             body.append("\nOpen in the portal: ").append(frontendUrl).append(event.linkPath()).append('\n');
         }

@@ -30,6 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -103,7 +105,9 @@ class JobNotificationServiceTest {
         assertEquals(List.of("asha@example.com", "meena@example.com"), to.getAllValues(),
                 "each eligible student gets their own message");
         assertEquals("New job drive: SDE at Zoho", subject.getAllValues().get(0));
-        assertTrue(body.getAllValues().get(0).startsWith("Hi Asha,"));
+        // The first name goes to the template's greeting; the body does not greet again.
+        verify(mailer).send(eq("asha@example.com"), eq("Asha"), anyString(), anyString());
+        assertFalse(body.getAllValues().get(0).startsWith("Hi"));
         assertTrue(body.getAllValues().get(0).contains("http://localhost:5173/student/jobs/42"));
     }
 

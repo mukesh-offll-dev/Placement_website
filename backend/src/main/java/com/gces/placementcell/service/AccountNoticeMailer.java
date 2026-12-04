@@ -25,8 +25,7 @@ public class AccountNoticeMailer {
     @Async
     public void sendEmailChanged(String toEmail, String toName, String oldEmail, String newEmail, String changedBy) {
         send(toEmail, toName, "Your placement portal sign-in email was changed",
-                "Hello" + greeting(toName) + ",\n\n"
-                        + "The sign-in email of a GCE Srirangam placement portal account was changed " + changedBy + ".\n\n"
+                "The sign-in email of a GCE Srirangam placement portal account was changed " + changedBy + ".\n\n"
                         + "Previous email: " + oldEmail + "\n"
                         + "New email: " + newEmail + "\n\n"
                         + "From now on sign in with the new email. If you did not expect this change, contact the placement cell administrator immediately.\n\n"
@@ -37,8 +36,7 @@ public class AccountNoticeMailer {
     @Async
     public void sendRecoveryEmailSet(String toEmail, String toName, String accountEmail) {
         send(toEmail, toName, "Recovery email registered for the placement portal",
-                "Hello" + greeting(toName) + ",\n\n"
-                        + "This address was registered as the recovery email for the placement portal account " + accountEmail + ".\n"
+                "This address was registered as the recovery email for the placement portal account " + accountEmail + ".\n"
                         + "If the account owner forgets their password or sign-in email, a reset link is sent here after the owner asks for one.\n\n"
                         + "If this is unexpected, contact the placement cell administrator.\n\n"
                         + "GCE Srirangam Placement Cell\n");
@@ -71,9 +69,5 @@ public class AccountNoticeMailer {
         } catch (EmailJsMailer.EmailDeliveryException ex) {
             log.warn("Could not send an account notice email: {}", ex.getMessage());
         }
-    }
-
-    private static String greeting(String name) {
-        return name == null || name.isBlank() ? "" : " " + name.trim();
     }
 }

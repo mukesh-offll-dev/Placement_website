@@ -398,6 +398,36 @@ export const getAdminAccount = async () => payloadOf(await axiosClient.get('/adm
 export const setAdminRecoveryEmail = async ({ currentPassword, recoveryEmail }) =>
   payloadOf(await axiosClient.put('/admin/account/recovery-email', { currentPassword, recoveryEmail: recoveryEmail || '' }));
 
+/**
+ * Request body for the send-notification endpoints. Only the fields of the chosen audience are sent.
+ * @param {{ audience: 'STUDENTS'|'JOB_APPLICANTS', department?: string, batch?: string, jobId?: string|number,
+ *           applicationStatus?: string, title?: string, message?: string, sendEmail?: boolean }} form
+ */
+export const buildSendNotificationPayload = (form = {}) => {
+  const body = {
+    audience: form.audience,
+    title: String(form.title ?? '').trim(),
+    message: String(form.message ?? '').trim(),
+    sendEmail: Boolean(form.sendEmail),
+  };
+  if (form.audience === 'JOB_APPLICANTS') {
+    body.jobId = form.jobId ? Number(form.jobId) : null;
+    if (form.applicationStatus) body.applicationStatus = form.applicationStatus;
+  } else {
+    if (form.department) body.department = form.department;
+    if (String(form.batch ?? '').trim()) body.batch = String(form.batch).trim();
+  }
+  return body;
+};
+
+/** POST /api/admin/notifications/send/preview -> { count, emailable, names } (nothing is sent). */
+export const previewNotification = async (form) =>
+  payloadOf(await axiosClient.post('/admin/notifications/send/preview', buildSendNotificationPayload(form)));
+
+/** POST /api/admin/notifications/send -> { recipients, emailed } */
+export const sendNotification = async (form) =>
+  payloadOf(await axiosClient.post('/admin/notifications/send', buildSendNotificationPayload(form)));
+
 /** PUT /api/admin/account/name: the name shown beside the avatar. */
 export const setAdminDisplayName = async (name) =>
   payloadOf(await axiosClient.put('/admin/account/name', { name }));
@@ -457,6 +487,8 @@ const adminService = {
   getAdminAccount,
   setAdminRecoveryEmail,
   setAdminDisplayName,
+  previewNotification,
+  sendNotification,
   getOfficers,
   createOfficer,
   updateOfficer,

@@ -36,7 +36,8 @@ class PasswordResetMailerTest {
         verify(emailJs).send(eq("asha@example.com"), eq("Asha"), anyString(), body.capture());
         assertTrue(body.getValue().contains("https://portal.example.edu/reset-password?token=TOKEN123"));
         assertTrue(body.getValue().contains("30 minutes"));
-        assertTrue(body.getValue().startsWith("Hello Asha,"));
+        // The EmailJS template greets with to_name; the body must not greet again.
+        assertTrue(body.getValue().startsWith("We received a request"));
     }
 
     @Test
@@ -61,10 +62,10 @@ class PasswordResetMailerTest {
     }
 
     @Test
-    @DisplayName("A missing name still gives a clean greeting")
+    @DisplayName("The body has no greeting of its own (the template adds it), with or without a name")
     void noName() {
         PasswordResetMailer mailer = new PasswordResetMailer(emailJs, "http://localhost:5173", 30);
-        assertTrue(mailer.buildBody(null, "T").startsWith("Hello,"));
+        assertFalse(mailer.buildBody(null, "T").startsWith("Hello"));
         assertFalse(mailer.buildBody("  ", "T").contains("null"));
     }
 }
