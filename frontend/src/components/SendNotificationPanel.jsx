@@ -11,6 +11,7 @@ const EMPTY = {
   batch: '',
   jobId: '',
   applicationStatus: '',
+  registerNumber: '',
   title: '',
   message: '',
   sendEmail: false,
@@ -52,15 +53,16 @@ export default function SendNotificationPanel() {
 
   // Recount whenever the recipients change (debounced; the title and message do not matter here).
   const { audience, department, batch, jobId, applicationStatus } = form;
+  const registerNumber = form.registerNumber.trim();
   useEffect(() => {
-    if (audience === 'JOB_APPLICANTS' && !jobId) {
+    if ((audience === 'JOB_APPLICANTS' && !jobId) || (audience === 'STUDENT' && !registerNumber)) {
       setPreview({ status: 'idle', count: 0, emailable: 0, names: [], message: '' });
       return undefined;
     }
     let cancelled = false;
     setPreview((p) => ({ ...p, status: 'loading' }));
     const timer = setTimeout(() => {
-      previewNotification({ audience, department, batch, jobId, applicationStatus })
+      previewNotification({ audience, department, batch, jobId, applicationStatus, registerNumber })
         .then((data) => {
           if (!cancelled) setPreview({ status: 'ready', count: data?.count ?? 0, emailable: data?.emailable ?? 0, names: data?.names ?? [], message: '' });
         })
@@ -69,7 +71,7 @@ export default function SendNotificationPanel() {
         });
     }, 350);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [audience, department, batch, jobId, applicationStatus]);
+  }, [audience, department, batch, jobId, applicationStatus, registerNumber]);
 
   const set = (field) => (e) => {
     const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
@@ -83,6 +85,7 @@ export default function SendNotificationPanel() {
     if (!form.title.trim()) found.title = 'Enter a title';
     if (!form.message.trim()) found.message = 'Enter a message';
     if (form.audience === 'JOB_APPLICANTS' && !form.jobId) found.jobId = 'Choose a job drive';
+    if (form.audience === 'STUDENT' && !form.registerNumber.trim()) found.registerNumber = "Enter the student's register number";
     return found;
   };
 
@@ -111,7 +114,7 @@ export default function SendNotificationPanel() {
         <fieldset>
           <legend className="text-sm font-semibold text-gray-800 mb-2">Send to</legend>
           <div className="flex flex-wrap gap-2">
-            {[['STUDENTS', 'Students'], ['JOB_APPLICANTS', 'Applicants of a job drive']].map(([value, label]) => (
+            {[['STUDENTS', 'Students'], ['JOB_APPLICANTS', 'Applicants of a job drive'], ['STUDENT', 'One student (register no.)']].map(([value, label]) => (
               <label key={value} className={`cursor-pointer px-3 py-2 rounded-lg border text-sm ${form.audience === value ? 'border-blue-600 bg-blue-50 text-blue-700 font-semibold' : 'border-gray-300 text-gray-700'}`}>
                 <input type="radio" name="audience" value={value} checked={form.audience === value} onChange={set('audience')} className="sr-only" />
                 {label}
@@ -134,6 +137,13 @@ export default function SendNotificationPanel() {
               <input value={form.batch} onChange={set('batch')} placeholder="All batches (e.g. 2026)" maxLength={20} className={inputClass} />
             </label>
           </div>
+        ) : form.audience === 'STUDENT' ? (
+          <label className="block text-sm font-medium text-gray-700 sm:max-w-xs">
+            Register number
+            <input value={form.registerNumber} onChange={set('registerNumber')} maxLength={30} placeholder="e.g. 810422104001"
+              autoComplete="off" className={`${inputClass} uppercase`} aria-invalid={Boolean(errors.registerNumber)} />
+            {errors.registerNumber && <span className="block text-red-500 text-xs mt-1">{errors.registerNumber}</span>}
+          </label>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm font-medium text-gray-700">
@@ -191,7 +201,11 @@ export default function SendNotificationPanel() {
 
       <aside className="bg-white p-5 rounded-xl shadow-sm border border-gray-100 h-fit" aria-live="polite">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-800 mb-3"><Users className="w-4 h-4" /> Recipients</h3>
-        {preview.status === 'idle' && <p className="text-sm text-gray-500">Choose a job drive to see who will receive it.</p>}
+        {preview.status === 'idle' && (
+          <p className="text-sm text-gray-500">
+            {form.audience === 'STUDENT' ? 'Enter a register number to see who will receive it.' : 'Choose a job drive to see who will receive it.'}
+          </p>
+        )}
         {preview.status === 'loading' && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Counting…</p>}
         {preview.status === 'error' && <p role="alert" className="text-sm text-red-700">{preview.message}</p>}
         {preview.status === 'ready' && (

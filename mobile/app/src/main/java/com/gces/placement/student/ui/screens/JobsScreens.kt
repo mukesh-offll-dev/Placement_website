@@ -545,7 +545,7 @@ fun JobDetailScreen(nav: NavHostController, jobId: Long) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun JobDetailContent(j: Job, profile: StudentProfile?, application: JobApplication?, nav: NavHostController, modifier: Modifier, onApply: () -> Unit) {
-    val reasons = Eligibility.reasons(j.minCgpa, j.backlogsAllowed, j.graduationYear, j.eligibleDepartments, j.eligibleDegrees, profile)
+    val reasons = Eligibility.reasons(j.minCgpa, j.backlogsAllowed, j.graduationYear, j.eligibleDepartments, profile)
     val isOpen = Jobs.isOpen(j.status, j.expired)
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -608,11 +608,11 @@ private fun JobDetailContent(j: Job, profile: StudentProfile?, application: JobA
                 KeyValueRow("Dept", j.eligibleDepartments.joinToString(", ").ifEmpty { "All departments" })
             }
             Spacer(Modifier.height(12.dp))
-            if (j.eligibleDepartments.isNotEmpty() || j.eligibleDegrees.isNotEmpty()) {
+            if (j.eligibleDepartments.isNotEmpty()) {
                 Text("Open to", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (j.eligibleDepartments + j.eligibleDegrees).forEach { Pill(it, Brand.PrimaryDark, Brand.PrimarySoft) }
+                    j.eligibleDepartments.forEach { Pill(it, Brand.PrimaryDark, Brand.PrimarySoft) }
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -721,7 +721,7 @@ private fun ApplySheet(
     var error by remember { mutableStateOf<String?>(null) }
     var resume by remember { mutableStateOf<ResumeInfo?>(null) }
     var resumeLoaded by remember { mutableStateOf(false) }
-    val reasons = Eligibility.reasons(job.minCgpa, job.backlogsAllowed, job.graduationYear, job.eligibleDepartments, job.eligibleDegrees, profile)
+    val reasons = Eligibility.reasons(job.minCgpa, job.backlogsAllowed, job.graduationYear, job.eligibleDepartments, profile)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(step) {
@@ -745,7 +745,6 @@ private fun ApplySheet(
                         KeyValueRow("Register No", profile?.rollNo)
                         KeyValueRow("CGPA", profile?.cgpa?.let { trimNumber(it) })
                         KeyValueRow("Department", profile?.departmentCode ?: profile?.department)
-                        KeyValueRow("Degree", profile?.degree)
                         KeyValueRow("Batch", profile?.batch)
                         KeyValueRow("Email", profile?.email)
                     }

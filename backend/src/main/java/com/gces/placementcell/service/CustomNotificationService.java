@@ -117,6 +117,16 @@ public class CustomNotificationService {
             }
             return List.copyOf(unique.values());
         }
+        if (request.audience() == Audience.STUDENT) {
+            String regNo = request.registerNumber() == null ? "" : request.registerNumber().trim().toUpperCase(java.util.Locale.ROOT);
+            if (regNo.isEmpty()) {
+                throw new BadRequestException("Enter the student's register number");
+            }
+            StudentProfile student = studentProfileRepository.findByRollNo(regNo)
+                    .filter(CustomNotificationService::isLive)
+                    .orElseThrow(() -> new BadRequestException("No active student has register number " + regNo));
+            return List.of(student);
+        }
         return ProfileReminderService.filterByScope(studentProfileRepository.findActiveStudents(),
                 request.department(), request.batch());
     }
@@ -136,6 +146,9 @@ public class CustomNotificationService {
     private static String describeScope(SendNotificationRequest r) {
         if (r.audience() == Audience.JOB_APPLICANTS) {
             return "job " + r.jobId() + (r.applicationStatus() == null ? "" : " status " + r.applicationStatus());
+        }
+        if (r.audience() == Audience.STUDENT) {
+            return "student " + (r.registerNumber() == null ? "" : r.registerNumber().trim().toUpperCase(java.util.Locale.ROOT));
         }
         String dept = r.department() == null || r.department().isBlank() ? "all departments" : r.department().trim();
         String batch = r.batch() == null || r.batch().isBlank() ? "all batches" : "batch " + r.batch().trim();

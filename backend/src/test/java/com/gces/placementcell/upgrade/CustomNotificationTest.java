@@ -104,6 +104,28 @@ class CustomNotificationTest extends UpgradeTestSupport {
     }
 
     @Test
+    @DisplayName("One student by register number (any case): only that student gets it; unknown numbers are refused")
+    void oneStudentByRegisterNumber() throws Exception {
+        Department dept = newDepartment();
+        Student target = student(dept);
+        Student other = student(dept);
+        String regNo = target.profile().getRollNo();
+
+        ObjectNode req = body("STUDENT").put("registerNumber", " " + regNo.toLowerCase() + " ");
+        JsonNode preview = call(post("/admin/notifications/send/preview"), officer().token(), req, 200).path("data");
+        assertEquals(1, preview.path("count").asInt());
+        assertTrue(preview.path("names").get(0).asText().contains(regNo), "preview names the student");
+
+        long beforeOther = inbox(other);
+        assertEquals(1, call(post("/admin/notifications/send"), admin().token(), req, 200).path("data").path("recipients").asInt());
+        waitUntil("the student gets it in-app", () -> inbox(target) >= 1);
+        assertEquals(beforeOther, inbox(other), "nobody else gets it");
+
+        call(post("/admin/notifications/send/preview"), admin().token(), body("STUDENT").put("registerNumber", "NOSUCH" + tag()), 400);
+        call(post("/admin/notifications/send/preview"), admin().token(), body("STUDENT"), 400);
+    }
+
+    @Test
     @DisplayName("Only admins and placement officers can send; title and message are required")
     void accessAndValidation() throws Exception {
         Student s = student(newDepartment());

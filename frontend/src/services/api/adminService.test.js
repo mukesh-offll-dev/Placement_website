@@ -16,6 +16,10 @@ test('buildSendNotificationPayload sends only the fields of the chosen audience'
     buildSendNotificationPayload({ audience: 'JOB_APPLICANTS', department: 'CSE', jobId: '7', applicationStatus: 'SHORTLISTED', title: 't', message: 'm' }),
     { audience: 'JOB_APPLICANTS', title: 't', message: 'm', sendEmail: false, jobId: 7, applicationStatus: 'SHORTLISTED' },
   );
+  assert.deepEqual(
+    buildSendNotificationPayload({ audience: 'STUDENT', registerNumber: ' 8104zz01 ', department: 'CSE', jobId: '7', title: 't', message: 'm' }),
+    { audience: 'STUDENT', title: 't', message: 'm', sendEmail: false, registerNumber: '8104ZZ01' },
+  );
 });
 
 const originalGet = axiosClient.get;

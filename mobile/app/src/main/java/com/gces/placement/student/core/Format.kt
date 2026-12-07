@@ -123,7 +123,7 @@ object Jobs {
 object Eligibility {
     fun reasons(
         minCgpa: Double?, backlogsAllowed: Boolean?, graduationYear: Int?,
-        eligibleDepartments: List<String>, eligibleDegrees: List<String>, profile: StudentProfile?,
+        eligibleDepartments: List<String>, profile: StudentProfile?,
     ): List<String> {
         if (profile == null) return emptyList()
         val out = mutableListOf<String>()
@@ -143,14 +143,7 @@ object Eligibility {
             val code = profile.departmentCode?.trim().orEmpty()
             if (eligibleDepartments.none { it.trim().equals(code, ignoreCase = true) }) out += "This job is not open to your department"
         }
-        if (eligibleDegrees.isNotEmpty()) {
-            val norm = { s: String -> s.replace(Regex("[.\\s]"), "").uppercase() }
-            val degree = profile.degree?.trim().orEmpty()
-            val whole = norm(degree)
-            val first = norm(degree.split(Regex("[\\s\\-/(,]+")).firstOrNull().orEmpty())
-            val allowed = eligibleDegrees.map(norm).filter { it.isNotEmpty() }
-            if (whole.isEmpty() || (whole !in allowed && first !in allowed)) out += "This job is not open to your degree"
-        }
+        // No degree check: every student of the college is B.E, and the job form has no degree option.
         return out
     }
 

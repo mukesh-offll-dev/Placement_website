@@ -58,6 +58,26 @@ public class PushNotificationService {
         return !rawCredentials.isEmpty() && !initFailed;
     }
 
+    /** Says at startup whether push is on, so a bad FIREBASE_SERVICE_ACCOUNT_JSON shows up in the logs at once. */
+    @jakarta.annotation.PostConstruct
+    void logStatus() {
+        if (rawCredentials.isEmpty()) {
+            log.info("Push notifications: off (FIREBASE_SERVICE_ACCOUNT_JSON is not set).");
+            return;
+        }
+        try {
+            JsonNode key = json.readTree(decode(rawCredentials));
+            if (!"service_account".equals(key.path("type").asText()) || key.path("private_key").asText().isEmpty()) {
+                throw new IllegalArgumentException("not a service-account key");
+            }
+            log.info("Push notifications: on (Firebase project {}).", key.path("project_id").asText());
+        } catch (Exception ex) {
+            initFailed = true;
+            log.warn("Push notifications: off. FIREBASE_SERVICE_ACCOUNT_JSON could not be read ({}). "
+                    + "Paste the whole key file, without quotes, or its base64.", ex.getClass().getSimpleName());
+        }
+    }
+
     // ------------------------------------------------------------------ device tokens
 
     /** Registers (or moves to this user) a phone's token. */
@@ -172,9 +192,17 @@ public class PushNotificationService {
         }
     }
 
-    /** Accepts the JSON itself or its base64 (easier to paste into a hosting dashboard). */
+    /**
+     * Accepts the JSON itself or its base64 (easier to paste into a hosting dashboard), also when the
+     * whole value was pasted wrapped in quotes, as .env files write it ('{...}' or "{...}").
+     */
     static byte[] decode(String raw) {
         String trimmed = raw.trim();
+        while (trimmed.length() >= 2
+                && (trimmed.charAt(0) == '\'' || trimmed.charAt(0) == '"')
+                && trimmed.charAt(trimmed.length() - 1) == trimmed.charAt(0)) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
+        }
         if (trimmed.startsWith("{")) {
             return trimmed.getBytes(StandardCharsets.UTF_8);
         }

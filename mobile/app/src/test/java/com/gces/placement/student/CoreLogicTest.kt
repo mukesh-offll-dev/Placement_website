@@ -21,30 +21,30 @@ class CoreLogicTest {
     // ------------------------------------------------------------------ eligibility (mirrors jobEligibility.js)
 
     @Test fun eligibleWhenAllRulesPass() {
-        assertTrue(Eligibility.reasons(7.0, false, 2026, listOf("cse", "ECE"), listOf("B.E"), profile).isEmpty())
+        assertTrue(Eligibility.reasons(7.0, false, 2026, listOf("cse", "ECE"), profile).isEmpty())
     }
 
     @Test fun ineligibilityReasonsInOrder() {
+        // The degree is never checked (every student is B.E), so "B.Tech IT" adds no reason.
         val p = profile.copy(cgpa = 6.0, activeBacklogs = 2, batch = "2021-2025", departmentCode = "MECH", degree = "B.Tech IT")
-        val r = Eligibility.reasons(7.0, false, 2026, listOf("CSE"), listOf("B.E"), p)
+        val r = Eligibility.reasons(7.0, false, 2026, listOf("CSE"), p)
         assertEquals(
             listOf(
                 "This job requires a minimum CGPA of 7",
                 "This job does not allow active backlogs",
                 "This job is only open to the 2026 graduating batch",
                 "This job is not open to your department",
-                "This job is not open to your degree",
             ), r,
         )
     }
 
     @Test fun missingCgpaSaysSo() {
-        val r = Eligibility.reasons(6.5, null, null, emptyList(), emptyList(), profile.copy(cgpa = null))
+        val r = Eligibility.reasons(6.5, null, null, emptyList(), profile.copy(cgpa = null))
         assertEquals("This job requires a minimum CGPA of 6.5 and your profile has no CGPA on file", r.single())
     }
 
     @Test fun nullBacklogsAllowedIsTreatedAsAllowedOnClient() {
-        assertTrue(Eligibility.reasons(null, null, null, emptyList(), emptyList(), profile.copy(activeBacklogs = 3)).isEmpty())
+        assertTrue(Eligibility.reasons(null, null, null, emptyList(), profile.copy(activeBacklogs = 3)).isEmpty())
     }
 
     @Test fun dashboardChip() {

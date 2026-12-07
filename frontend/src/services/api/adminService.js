@@ -400,8 +400,8 @@ export const setAdminRecoveryEmail = async ({ currentPassword, recoveryEmail }) 
 
 /**
  * Request body for the send-notification endpoints. Only the fields of the chosen audience are sent.
- * @param {{ audience: 'STUDENTS'|'JOB_APPLICANTS', department?: string, batch?: string, jobId?: string|number,
- *           applicationStatus?: string, title?: string, message?: string, sendEmail?: boolean }} form
+ * @param {{ audience: 'STUDENTS'|'JOB_APPLICANTS'|'STUDENT', department?: string, batch?: string, jobId?: string|number,
+ *           applicationStatus?: string, registerNumber?: string, title?: string, message?: string, sendEmail?: boolean }} form
  */
 export const buildSendNotificationPayload = (form = {}) => {
   const body = {
@@ -413,6 +413,8 @@ export const buildSendNotificationPayload = (form = {}) => {
   if (form.audience === 'JOB_APPLICANTS') {
     body.jobId = form.jobId ? Number(form.jobId) : null;
     if (form.applicationStatus) body.applicationStatus = form.applicationStatus;
+  } else if (form.audience === 'STUDENT') {
+    body.registerNumber = String(form.registerNumber ?? '').trim().toUpperCase();
   } else {
     if (form.department) body.department = form.department;
     if (String(form.batch ?? '').trim()) body.batch = String(form.batch).trim();
