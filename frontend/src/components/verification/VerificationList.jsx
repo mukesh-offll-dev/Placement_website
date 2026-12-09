@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import useLiveRefresh from '../../hooks/useLiveRefresh';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, ChevronRight as Go, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { VerificationBadge } from '../students/StatusBadges';
@@ -31,6 +32,9 @@ export default function VerificationList({ api, title, description, departments 
   const [tick, setTick] = useState(0);
   const [result, setResult] = useState({ key: null, data: null, error: '' });
   const [summary, setSummary] = useState(null);
+  // A live update re-fetches the current page without the loading state (it is not part of `key`).
+  const [liveTick, setLiveTick] = useState(0);
+  useLiveRefresh('verifications', () => setLiveTick((t) => t + 1));
 
   const key = JSON.stringify({ status, search, departmentCode, page, tick });
   const loading = result.key !== key;
@@ -51,7 +55,7 @@ export default function VerificationList({ api, title, description, departments 
     return () => { cancelled = true; };
     // key captures every input
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, key]);
+  }, [api, key, liveTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,7 +63,7 @@ export default function VerificationList({ api, title, description, departments 
       .then((s) => { if (!cancelled) setSummary(s || null); })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [api, tick]);
+  }, [api, tick, liveTick]);
 
   const rows = Array.isArray(result.data?.content) ? result.data.content : [];
   const total = Number(result.data?.totalElements) || 0;

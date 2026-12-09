@@ -83,6 +83,14 @@ public class AdminStudentServiceImpl implements AdminStudentService {
         this.placementRecords = placementRecords;
     }
 
+    /** Real-time reload signals; absent only in plain unit tests. */
+    private com.gces.placementcell.service.LiveUpdates liveUpdates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLiveUpdates(com.gces.placementcell.service.LiveUpdates liveUpdates) {
+        this.liveUpdates = liveUpdates;
+    }
+
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_IDS = 5000;
     private static final java.util.Set<String> SORTABLE_FIELDS = java.util.Set.of(
@@ -430,6 +438,10 @@ public class AdminStudentServiceImpl implements AdminStudentService {
         if (request.getPlacementStatus() == PlacementStatus.PLACED && placementRecords != null) {
             studentProfileRepository.save(profile);
             placementRecords.onProfileMarkedPlaced(profile, null);
+        }
+
+        if (liveUpdates != null && profile.getUser() != null) {
+            liveUpdates.toUser(profile.getUser(), com.gces.placementcell.service.LiveUpdates.PROFILE);
         }
 
         // Account status updates

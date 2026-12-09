@@ -64,6 +64,14 @@ public class ApplicationService {
         this.placementRecords = placementRecords;
     }
 
+    /** Real-time reload signals; absent only in plain unit tests. */
+    private LiveUpdates liveUpdates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLiveUpdates(LiveUpdates liveUpdates) {
+        this.liveUpdates = liveUpdates;
+    }
+
     public ApplicationService(JobApplicationRepository applicationRepository,
                               ApplicationTimelineRepository timelineRepository,
                               JobRepository jobRepository,
@@ -127,6 +135,10 @@ public class ApplicationService {
                 "Your application for " + role + " has been submitted. We'll notify you as it moves through the selection stages.");
         notifyAdmins(student.getUser(), "New application: " + studentName + " for " + role,
                 studentName + " applied for " + role + ".", job.getId());
+        if (liveUpdates != null) {
+            liveUpdates.toUser(student.getUser(), LiveUpdates.APPLICATIONS, LiveUpdates.JOBS);
+            liveUpdates.toStaff(LiveUpdates.APPLICATIONS);
+        }
 
         return JobApplicationResponse.withTimeline(findApplicationWithTimeline(application.getId()));
     }
@@ -169,6 +181,10 @@ public class ApplicationService {
         JobApplication saved = applicationRepository.save(application);
 
         String role = describeJob(saved.getJob());
+        if (liveUpdates != null) {
+            liveUpdates.toUser(student.getUser(), LiveUpdates.APPLICATIONS, LiveUpdates.JOBS);
+            liveUpdates.toStaff(LiveUpdates.APPLICATIONS);
+        }
         notifyAdmins(student.getUser(), "Application withdrawn: " + displayName(student) + " for " + role,
                 displayName(student) + " withdrew their application for " + role + ".",
                 saved.getJob() == null ? null : saved.getJob().getId());
@@ -296,6 +312,13 @@ public class ApplicationService {
                 placementRecords.onDeselected(saved, reviewer, remarks == null || remarks.isBlank()
                         ? "Moved to " + stage : remarks.trim());
             }
+        }
+        if (liveUpdates != null) {
+            // The student's screens (status, timeline, placement) and every staff view of the job.
+            if (saved.getStudentProfile() != null) {
+                liveUpdates.toUser(saved.getStudentProfile().getUser(), LiveUpdates.APPLICATIONS, LiveUpdates.PROFILE);
+            }
+            liveUpdates.toStaff(LiveUpdates.APPLICATIONS, LiveUpdates.PLACEMENTS);
         }
         return saved;
     }
@@ -449,7 +472,11 @@ public class ApplicationService {
 
         String stage = request != null ? request.getEffectiveStageLabel() : "Admin Note";
         addTimeline(application, stage, LocalDate.now(), TimelineStatus.DONE, note, reviewer);
-        return JobApplicationResponse.withTimeline(applicationRepository.save(application));
+        JobApplication saved = applicationRepository.save(application);
+        if (liveUpdates != null && saved.getStudentProfile() != null) {
+            liveUpdates.toUser(saved.getStudentProfile().getUser(), LiveUpdates.APPLICATIONS);
+        }
+        return JobApplicationResponse.withTimeline(saved);
     }
 
     private StudentProfile findStudent(String email) {

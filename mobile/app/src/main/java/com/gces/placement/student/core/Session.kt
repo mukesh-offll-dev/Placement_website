@@ -28,6 +28,36 @@ sealed interface AppEvent {
     data object NotificationsChanged : AppEvent
     /** The verification badge should refresh (draft saved/submitted/withdrawn/discarded). */
     data object VerificationChanged : AppEvent
+    /**
+     * Data on the server changed (live stream or push): open screens showing [topic] reload.
+     * Topics: applications, jobs, profile, notifications, verifications; "all" = everything
+     * (sent after reconnecting or returning to the app, when signals may have been missed).
+     */
+    data class DataChanged(val topic: String) : AppEvent
+}
+
+/** Live-update topics, matching the server's LiveUpdates. */
+object Topics {
+    const val ALL = "all"
+    const val APPLICATIONS = "applications"
+    const val JOBS = "jobs"
+    const val PROFILE = "profile"
+    const val NOTIFICATIONS = "notifications"
+
+    /** The topics a push notification of this type touches. */
+    fun forPushType(type: String?): List<String> = when (type) {
+        "APPLICATION", "INTERVIEW" -> listOf(NOTIFICATIONS, APPLICATIONS)
+        "JOB", "PLACEMENT_DRIVE", "DEADLINE" -> listOf(NOTIFICATIONS, JOBS)
+        "VERIFICATION" -> listOf(NOTIFICATIONS, PROFILE)
+        else -> listOf(NOTIFICATIONS)
+    }
+
+    /** Emits the signals for one topic, including the older badge events. */
+    fun emit(topic: String) {
+        AppEvents.emit(AppEvent.DataChanged(topic))
+        if (topic == NOTIFICATIONS || topic == ALL) AppEvents.emit(AppEvent.NotificationsChanged)
+        if (topic == PROFILE || topic == ALL) AppEvents.emit(AppEvent.VerificationChanged)
+    }
 }
 
 object AppEvents {

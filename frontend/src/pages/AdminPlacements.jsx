@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { useSearchParams } from 'react-router-dom';
 import {
   Award,
@@ -122,17 +123,20 @@ function Analytics({ filters, section }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       setData(await getPlacementAnalytics(query));
     } catch (err) {
-      setError(err?.message || 'Could not load analytics');
+      if (!quiet) setError(err?.message || 'Could not load analytics');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [query]);
+  useLiveRefresh(['placements', 'applications'], () => load({ quiet: true }));
   useEffect(() => { load(); }, [load]);
 
   const s = data?.summary;
@@ -373,16 +377,17 @@ function Records({ filters, isAdmin, onChanged }) {
   const [editing, setEditing] = useState(null); // 'new' | record
   const [revoking, setRevoking] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true);
     try {
       setResult(await getPlacementRecords({ ...query, page, size: 25 }));
     } catch (err) {
-      toastError(err);
+      if (!quiet) toastError(err);
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [query, page]);
+  useLiveRefresh('placements', () => load({ quiet: true }));
 
   useEffect(() => {
     const t = setTimeout(load, query.search ? 300 : 0);

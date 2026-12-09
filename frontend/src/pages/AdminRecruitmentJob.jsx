@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -60,17 +61,20 @@ export default function AdminRecruitmentJob() {
   const [drawerKey, setDrawerKey] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       setPipeline(await getJobPipeline(jobId));
     } catch (err) {
-      setError(err?.message || 'Could not load this job');
+      if (!quiet) setError(err?.message || 'Could not load this job');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [jobId]);
+  useLiveRefresh(['applications', 'jobs'], () => load({ quiet: true }));
 
   useEffect(() => { load(); }, [load]);
 

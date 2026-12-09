@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { Link } from 'react-router-dom';
 import {
   Briefcase,
@@ -101,11 +102,11 @@ export default function StudentDashboard() {
   const [applicationsState, setApplicationsState] = useState('loading');
   const applicationsRequest = useRef(null);
 
-  const loadApplications = useCallback(async () => {
+  const loadApplications = useCallback(async ({ quiet = false } = {}) => {
     applicationsRequest.current?.abort();
     const controller = new AbortController();
     applicationsRequest.current = controller;
-    setApplicationsState('loading');
+    if (!quiet) setApplicationsState('loading');
 
     try {
       const result = await studentService.getMyApplications({ signal: controller.signal });
@@ -114,7 +115,7 @@ export default function StudentDashboard() {
         setApplicationsState('success');
       }
     } catch {
-      if (applicationsRequest.current === controller && !controller.signal.aborted) {
+      if (applicationsRequest.current === controller && !controller.signal.aborted && !quiet) {
         setApplicationsState('error');
       }
     } finally {
@@ -136,6 +137,11 @@ export default function StudentDashboard() {
   const [verification, setVerification] = useState(null);
   const [jobsState, setJobsState] = useState('loading');
   const [loading, setLoading] = useState(true);
+  // Bumped by a live update: re-runs the dashboard load below without the skeleton.
+  const [liveTick, setLiveTick] = useState(0);
+
+  useLiveRefresh(['applications'], () => loadApplications({ quiet: true }));
+  useLiveRefresh(['applications', 'jobs', 'profile'], () => setLiveTick((t) => t + 1));
 
   useEffect(() => {
     let isMounted = true;
@@ -206,7 +212,7 @@ export default function StudentDashboard() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [liveTick]);
 
   if (loading) {
     return (

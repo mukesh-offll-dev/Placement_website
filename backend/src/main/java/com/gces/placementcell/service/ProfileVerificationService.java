@@ -78,6 +78,20 @@ public class ProfileVerificationService {
     private final AuditService auditService;
     private final UserDisplayNames displayNames;
 
+    /** Real-time reload signals; absent only in plain unit tests. */
+    private LiveUpdates liveUpdates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLiveUpdates(LiveUpdates liveUpdates) {
+        this.liveUpdates = liveUpdates;
+    }
+
+    private void verificationsChanged() {
+        if (liveUpdates != null) {
+            liveUpdates.toStaff(LiveUpdates.VERIFICATIONS);
+        }
+    }
+
     // =================================================================== student side
 
     @Transactional(readOnly = true)
@@ -155,6 +169,7 @@ public class ProfileVerificationService {
         profile.setProfileVerificationStatus(ProfileVerificationStatus.PENDING);
         studentProfileRepository.save(profile);
         notifyReviewers(profile, version);
+        verificationsChanged();
         return draftResponse(profile);
     }
 
@@ -177,6 +192,7 @@ public class ProfileVerificationService {
 
         profile.setProfileVerificationStatus(statusFromHistory(profile));
         studentProfileRepository.save(profile);
+        verificationsChanged();
         return draftResponse(profile);
     }
 
@@ -292,6 +308,7 @@ public class ProfileVerificationService {
         notifyStudent(profile, reviewer, "Profile changes approved",
                 "Your profile changes (" + readable(sections) + ") were approved and are now on your official profile."
                         + (StringUtils.hasText(comment) ? "\n\nReviewer's comment: " + sentence(comment) : ""));
+        verificationsChanged();
         return detail(version);
     }
 
@@ -332,6 +349,7 @@ public class ProfileVerificationService {
         notifyStudent(profile, reviewer, "Profile changes need corrections",
                 "Your profile changes were not approved.\n\nReviewer's comment: " + sentence(request.comment())
                         + "\n\nEdit your profile and submit it again.");
+        verificationsChanged();
         return detail(version);
     }
 

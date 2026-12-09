@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import useLiveRefresh from './useLiveRefresh';
 
 /** Fired after a decision so sidebar badges refresh without waiting for the poll. */
 export const VERIFICATIONS_CHANGED = 'verifications:changed';
@@ -41,6 +42,8 @@ export default function usePendingVerifications(fetchSummary) {
       window.removeEventListener('focus', refresh);
     };
   }, [fetchSummary, refresh]);
+
+  useLiveRefresh('verifications', refresh);
 
   return { count, refresh };
 }

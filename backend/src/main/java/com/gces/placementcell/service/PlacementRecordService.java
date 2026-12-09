@@ -57,6 +57,7 @@ public class PlacementRecordService {
     private final CompanyRepository companyRepository;
     private final DepartmentRepository departmentRepository;
     private final UserRepository userRepository;
+    private final LiveUpdates liveUpdates;
 
     /** Academic years run June to May: 15 Aug 2026 -> "2026-27", 10 Mar 2027 -> "2026-27". */
     public static String academicYearOf(LocalDate date) {
@@ -335,6 +336,8 @@ public class PlacementRecordService {
             student.setPlacedOn(null);
         }
         studentProfileRepository.save(student);
+        liveUpdates.toUser(student.getUser(), LiveUpdates.PROFILE);
+        liveUpdates.toStaff(LiveUpdates.PLACEMENTS);
     }
 
     private PlacementRecord fromApplication(JobApplication application, LocalDate date, PlacementRecordSource source) {

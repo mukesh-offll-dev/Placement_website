@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getDraft } from '../../services/api/studentDraftService';
+import useLiveRefresh from '../../hooks/useLiveRefresh';
 
 /** Window event the profile/verification pages fire after a draft status change. */
 export const VERIFICATION_CHANGED_EVENT = 'student-verification:changed';
@@ -41,6 +42,9 @@ export default function useVerificationStatus() {
       window.removeEventListener(VERIFICATION_CHANGED_EVENT, onChange);
     };
   }, []);
+
+  // A staff decision (approve / reject) arrives as a live "profile" change.
+  useLiveRefresh('profile', () => notifyVerificationChanged());
 
   return state;
 }

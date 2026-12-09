@@ -63,6 +63,14 @@ public class JobService {
         this.roundSync = roundSync;
     }
 
+    /** Real-time reload signals; absent only in plain unit tests. */
+    private LiveUpdates liveUpdates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLiveUpdates(LiveUpdates liveUpdates) {
+        this.liveUpdates = liveUpdates;
+    }
+
     @Scheduled(cron = "0 0 0 * * *")
     @Transactional
     public void closeExpiredJobsScheduled() {
@@ -144,7 +152,15 @@ public class JobService {
         applyRequest(job, request);
         Job saved = jobRepository.save(job);
         announceIfRequested(saved, request);
+        jobsChanged();
         return JobResponse.from(saved);
+    }
+
+    /** Every open job list (students and staff) reloads after the change commits. */
+    private void jobsChanged() {
+        if (liveUpdates != null) {
+            liveUpdates.toEveryone(LiveUpdates.JOBS);
+        }
     }
 
     @Transactional
@@ -155,6 +171,7 @@ public class JobService {
         // Safe on every save: JobNotificationService skips students already alerted about this
         // job, so only newly eligible students (or a draft going live) get an alert.
         announceIfRequested(saved, request);
+        jobsChanged();
         return JobResponse.from(saved);
     }
 
@@ -163,6 +180,7 @@ public class JobService {
         Job job = findManagedJob(id);
         job.setStatus(JobStatus.CLOSED);
         job.setIsActive(false);
+        jobsChanged();
         return JobResponse.from(jobRepository.save(job));
     }
 
@@ -175,6 +193,7 @@ public class JobService {
         }
         job.setStatus(JobStatus.ACTIVE);
         job.setIsActive(true);
+        jobsChanged();
         return JobResponse.from(jobRepository.save(job));
     }
 
@@ -185,6 +204,7 @@ public class JobService {
         job.setIsActive(false);
         job.setStatus(JobStatus.CLOSED);
         jobRepository.save(job);
+        jobsChanged();
     }
 
     @Transactional(readOnly = true)

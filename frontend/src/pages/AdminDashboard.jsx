@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { Link, useSearchParams } from 'react-router-dom';
 import { TrendingUp, Briefcase, FileText, Plus } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
@@ -39,18 +40,21 @@ export default function AdminDashboard() {
   const tab = searchParams.get('tab') === 'applications' ? 'applications' : 'jobs';
   const selectTab = (value) => setSearchParams(value === 'jobs' ? {} : { tab: value }, { replace: true });
 
-  const loadStats = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const loadStats = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const data = await getDashboardStats();
       setStats(data || {});
     } catch (err) {
-      setError(err?.message || 'Could not load dashboard statistics.');
+      if (!quiet) setError(err?.message || 'Could not load dashboard statistics.');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, []);
+  useLiveRefresh(['applications', 'jobs', 'placements', 'verifications'], () => loadStats({ quiet: true }));
 
   useEffect(() => {
     const first = setTimeout(loadStats, 0);

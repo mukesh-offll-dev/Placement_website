@@ -21,6 +21,8 @@ import kotlin.coroutines.resume
  * Live session updates over the server's SSE stream (GET /session/events). When the account changes on
  * the server (password reset by the placement cell, account disabled), the server sends "recheck";
  * the app then calls /auth/me and a 401 signs the student out immediately (no WebSocket exists).
+ * The same stream carries "change" signals (applications, jobs, profile, notifications): open screens
+ * reload that data at once, so the app stays current without pull-to-refresh.
  * Reconnects 5 s after a drop, like the web's useSessionGuard.
  */
 class SessionGuard(private val api: StudentApi, private val scope: CoroutineScope) {
@@ -31,8 +33,13 @@ class SessionGuard(private val api: StudentApi, private val scope: CoroutineScop
     fun start() {
         if (job?.isActive == true) return
         job = scope.launch {
+            var connectedBefore = false
             while (isActive) {
-                val reason = listenOnce()
+                val reason = listenOnce {
+                    // Signals sent while the stream was down were missed: reload everything once.
+                    if (connectedBefore) Topics.emit(Topics.ALL)
+                    connectedBefore = true
+                }
                 if (reason == "recheck") {
                     delay(RECHECK_DELAY_MS)
                     recheck()
@@ -58,10 +65,19 @@ class SessionGuard(private val api: StudentApi, private val scope: CoroutineScop
     }
 
     /** Connects and waits until the stream ends or a "recheck" arrives. Returns "recheck" or "closed". */
-    private suspend fun listenOnce(): String = suspendCancellableCoroutine { cont ->
+    private suspend fun listenOnce(onOpen: () -> Unit): String = suspendCancellableCoroutine { cont ->
         val request = Request.Builder().url(api.client.url("/session/events")).header("Accept", "text/event-stream").build()
         val source = EventSources.createFactory(sseClient).newEventSource(request, object : EventSourceListener() {
+            override fun onOpen(eventSource: EventSource, response: Response) {
+                onOpen()
+            }
+
             override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
+                if (type == "change") {
+                    // "Something you show changed": the screens reload it themselves.
+                    Topics.emit(data.trim())
+                    return
+                }
                 if (type == "recheck" || data.contains("recheck")) {
                     eventSource.cancel()
                     if (cont.isActive) cont.resume("recheck")

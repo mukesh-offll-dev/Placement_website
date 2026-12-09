@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import {
   Bell,
   BriefcaseIcon,
@@ -108,9 +109,11 @@ export default function NotificationsPage() {
   const [error, setError] = useState(null);
   const [actionError, setActionError] = useState(null);
 
-  const loadNotifications = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadNotifications = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const data = await notificationService.getNotifications({ page: 0, size: 50 });
       const items = Array.isArray(data)
@@ -133,6 +136,7 @@ export default function NotificationsPage() {
         }))
       );
     } catch (err) {
+      if (quiet) return;
       console.error('Failed to load notifications:', err);
       const msg =
         err?.message ||
@@ -146,6 +150,8 @@ export default function NotificationsPage() {
   useEffect(() => {
     loadNotifications();
   }, [loadNotifications]);
+
+  useLiveRefresh('notifications', () => loadNotifications({ quiet: true }));
 
   const markAllRead = async () => {
     const previous = notifs;

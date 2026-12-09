@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -145,13 +146,22 @@ export default function JobDetailPage() {
   const [profile, setProfile] = useState(null);
   const [profileState, setProfileState] = useState('idle');
 
+  // Live updates (drive edited / closed, application moved, profile verified) re-run the load quietly:
+  // no spinner, and a failed refresh keeps what is on screen.
+  const [liveTick, setLiveTick] = useState(0);
+  const loadedFor = useRef(null);
+  useLiveRefresh(['jobs', 'applications', 'profile'], () => setLiveTick((t) => t + 1));
+
   useEffect(() => {
     const controller = new AbortController();
+    const quiet = loadedFor.current === id;
     const fetchJob = async () => {
-      setLoading(true);
-      setError(null);
-      setExistingApplication(null);
-      setProfileState('loading');
+      if (!quiet) {
+        setLoading(true);
+        setError(null);
+        setExistingApplication(null);
+        setProfileState('loading');
+      }
       getProfile()
         .then((profileData) => {
           if (controller.signal.aborted) return;
@@ -160,6 +170,7 @@ export default function JobDetailPage() {
         })
         .catch(() => {
           if (controller.signal.aborted) return;
+          if (quiet) return;
           setProfile(null);
           setProfileState('error');
         });
@@ -172,6 +183,7 @@ export default function JobDetailPage() {
         ]);
         if (controller.signal.aborted) return;
         if (data) {
+          loadedFor.current = id;
           setJob(toViewModel(data));
           const match = Array.isArray(applications)
             ? applications.find((app) => String(app?.job?.id) === String(data.id))
@@ -183,6 +195,7 @@ export default function JobDetailPage() {
         }
       } catch (err) {
         if (controller.signal.aborted || err?.code === 'ERR_CANCELED') return;
+        if (quiet && err?.status !== 404) return;
         setJob(null);
         setError(
           err?.status === 404 ? 'Job drive not found.' : err?.message || 'Failed to load job drive.'
@@ -194,7 +207,7 @@ export default function JobDetailPage() {
 
     fetchJob();
     return () => controller.abort();
-  }, [id]);
+  }, [id, liveTick]);
 
   const openApply = async () => {
     setApplicationError('');

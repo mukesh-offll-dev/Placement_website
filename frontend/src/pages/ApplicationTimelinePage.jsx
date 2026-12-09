@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -87,8 +88,8 @@ export default function ApplicationTimelinePage() {
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
 
-  const loadApplication = useCallback(async (signal) => {
-    setLoadState('loading');
+  const loadApplication = useCallback(async (signal, { quiet = false } = {}) => {
+    if (!quiet) setLoadState('loading');
     try {
       const result = await studentService.getMyApplication(applicationId, { signal });
       if (!signal?.aborted) {
@@ -97,7 +98,7 @@ export default function ApplicationTimelinePage() {
       }
     } catch (error) {
       if (signal?.aborted || error?.code === 'ERR_CANCELED') return;
-      setLoadState('error');
+      if (!quiet) setLoadState('error');
     }
   }, [applicationId]);
 
@@ -106,6 +107,8 @@ export default function ApplicationTimelinePage() {
     loadApplication(controller.signal);
     return () => controller.abort();
   }, [loadApplication]);
+
+  useLiveRefresh('applications', () => loadApplication(undefined, { quiet: true }));
 
   const timeline = useMemo(() => {
     const items = Array.isArray(application?.timeline) ? [...application.timeline] : [];

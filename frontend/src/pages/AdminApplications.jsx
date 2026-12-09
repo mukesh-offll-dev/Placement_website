@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Archive,
@@ -171,18 +172,21 @@ function JobBoard({ view }) {
   const [busyId, setBusyId] = useState(null);
   const [deleting, setDeleting] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const list = await getRecruitmentBoard({ view: view === 'archived' ? 'ARCHIVED' : 'CURRENT', academicYear: year });
       setJobs(Array.isArray(list) ? list : []);
     } catch (err) {
-      setError(err?.message || 'Could not load jobs');
+      if (!quiet) setError(err?.message || 'Could not load jobs');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [view, year]);
+  useLiveRefresh(['applications', 'jobs'], () => load({ quiet: true }));
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {

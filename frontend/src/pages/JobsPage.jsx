@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -173,6 +174,11 @@ export default function JobsPage({ isAdmin = false }) {
     return () => controller.abort();
   }, [fetchJobs]);
 
+  // Live: a drive posted / edited / closed elsewhere, or an application changed, shows up without a reload.
+  const [appliedTick, setAppliedTick] = useState(0);
+  useLiveRefresh('jobs', () => fetchJobs());
+  useLiveRefresh('applications', () => setAppliedTick((t) => t + 1));
+
   useEffect(() => {
     if (isAdmin) return;
     const controller = new AbortController();
@@ -185,7 +191,7 @@ export default function JobsPage({ isAdmin = false }) {
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [isAdmin]);
+  }, [isAdmin, appliedTick]);
 
   const activeAdvancedFilterCount =
     (filterType ? 1 : 0) +
@@ -289,24 +295,35 @@ export default function JobsPage({ isAdmin = false }) {
 
 
   return (
-    <main className="flex-1 px-4 md:px-8 py-4 md:py-6 max-w-6xl w-full mx-auto overflow-x-hidden">
+    <main className={`flex-1 px-4 md:px-8 ${isAdmin ? 'py-6' : 'py-4 md:py-6 max-w-6xl mx-auto'} w-full overflow-x-hidden`}>
       <div className="flex items-center justify-between gap-3 mb-1">
-        <h2 className="text-xl md:text-2xl font-extrabold text-[#0F172A] tracking-tight">Job Drives</h2>
+        {isAdmin ? (
+          // Admin pages share one header style (icon, bold title, small grey subtitle).
+          <h2 className="text-xl md:text-2xl font-bold tracking-tight text-gray-900 flex items-center gap-2.5">
+            <Briefcase className="w-6 h-6 text-blue-600" /> Job Drives
+          </h2>
+        ) : (
+          <h2 className="text-xl md:text-2xl font-extrabold text-[#0F172A] tracking-tight">Job Drives</h2>
+        )}
         {isAdmin && (
           // The old modal only added a row to local state; the real form posts to
           // /admin/jobs and validates against the backend contract.
           <Link
             to="/admin/jobs/new"
-            className="bg-[#1D4ED8] text-white text-sm font-semibold px-4 py-2.5 rounded-[14px] hover:bg-[#1E3A8A] transition-colors flex items-center gap-1.5"
+            className="bg-blue-600 text-white text-sm font-semibold px-4 py-2.5 rounded-xl hover:bg-blue-700 transition-colors flex items-center gap-1.5 shrink-0"
           >
             <Briefcase className="w-4 h-4" /> Post New Job
           </Link>
         )}
       </div>
-      <p className="text-[#475569] text-sm mb-5">Browse active campus recruitment drives.</p>
+      {isAdmin ? (
+        <p className="text-gray-500 text-xs md:text-sm mb-5">Post, edit, close and delete job drives. Manage each drive’s applicants from Applications.</p>
+      ) : (
+        <p className="text-[#475569] text-sm mb-5">Browse active campus recruitment drives.</p>
+      )}
 
       {/* Search & Filter */}
-      <div className="bg-white rounded-[20px] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] mb-5 space-y-3">
+      <div className={isAdmin ? 'mb-5 space-y-3' : 'bg-white rounded-[20px] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] mb-5 space-y-3'}>
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
           <div className="relative flex-1">
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B]" />
@@ -318,7 +335,9 @@ export default function JobsPage({ isAdmin = false }) {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              className="w-full h-[46px] pl-10 pr-4 border-[1.5px] border-[#E2E8F0] rounded-[14px] text-[15px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#1D4ED8] focus:bg-[#F8FAFF] transition-all"
+              className={isAdmin
+                ? 'w-full pl-10 pr-3 py-2.5 text-sm bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400'
+                : 'w-full h-[46px] pl-10 pr-4 border-[1.5px] border-[#E2E8F0] rounded-[14px] text-[15px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#1D4ED8] focus:bg-[#F8FAFF] transition-all'}
             />
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -326,7 +345,7 @@ export default function JobsPage({ isAdmin = false }) {
               type="button"
               onClick={() => setShowFilters((v) => !v)}
               aria-expanded={showFilters}
-              className={`h-[46px] inline-flex items-center gap-2 px-3.5 rounded-[14px] border text-sm font-semibold transition-colors ${
+              className={`${isAdmin ? 'py-2.5 rounded-xl' : 'h-[46px] rounded-[14px]'} inline-flex items-center gap-2 px-3.5 border text-sm font-semibold transition-colors ${
                 showFilters || activeAdvancedFilterCount > 0
                   ? 'bg-[#EEF2FF] text-[#1D4ED8] border-[#C7D2FE]'
                   : 'bg-white text-[#334155] border-[#E2E8F0] hover:bg-[#F8FAFC]'
@@ -340,15 +359,19 @@ export default function JobsPage({ isAdmin = false }) {
                 </span>
               )}
             </button>
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#475569] bg-[#F4F6FB] px-3.5 py-2.5 rounded-[12px]">
-              <Filter className="w-3.5 h-3.5 text-[#1D4ED8]" />
-              <span>{filtered.length} drives found</span>
-            </div>
+            {isAdmin ? (
+              <span className="text-xs text-gray-500 px-1">{filtered.length} drive{filtered.length === 1 ? '' : 's'}</span>
+            ) : (
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#475569] bg-[#F4F6FB] px-3.5 py-2.5 rounded-[12px]">
+                <Filter className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                <span>{filtered.length} drives found</span>
+              </div>
+            )}
           </div>
         </div>
 
         {showFilters && (
-          <div className="pt-3 border-t border-[#E2E8F0] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className={`${isAdmin ? 'p-3 bg-white border border-gray-200 rounded-2xl' : 'pt-3 border-t border-[#E2E8F0]'} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3`}>
             <select
               aria-label="Filter by job type"
               value={filterType}
@@ -528,7 +551,7 @@ export default function JobsPage({ isAdmin = false }) {
 
       {/* Job Cards */}
       {!loading && !error && filtered.length > 0 && (
-        <div className="space-y-3.5">
+        <div className={isAdmin ? 'space-y-3' : 'space-y-3.5'}>
           {paginated.map((job, idx) => {
             const pastelMonograms = [
               'bg-[#E0F2F1] text-[#0F766E]',
@@ -540,11 +563,13 @@ export default function JobsPage({ isAdmin = false }) {
             return (
               <div
                 key={job.id}
-                className="bg-white rounded-[22px] p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] hover:shadow-md transition-all flex flex-col md:flex-row md:items-center gap-4"
+                className={`${isAdmin
+                  ? 'bg-white border border-gray-200 rounded-2xl p-4 shadow-xs hover:border-blue-200 hover:shadow-md'
+                  : 'bg-white rounded-[22px] p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] hover:shadow-md'} transition-all flex flex-col md:flex-row md:items-center gap-4`}
               >
                 <div className="flex items-start gap-3.5 flex-1 min-w-0">
                   <div
-                    className={`w-12 h-12 ${job.logoHex ? 'text-white' : monogramCls} rounded-[14px] flex items-center justify-center font-extrabold text-sm shrink-0`}
+                    className={`${isAdmin ? 'w-11 h-11 rounded-xl' : 'w-12 h-12 rounded-[14px]'} ${job.logoHex ? 'text-white' : monogramCls} flex items-center justify-center font-extrabold text-sm shrink-0`}
                     style={job.logoHex ? { backgroundColor: job.logoHex } : undefined}
                   >
                     {job.companyShort}
@@ -552,7 +577,7 @@ export default function JobsPage({ isAdmin = false }) {
 
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="font-bold text-[16px] text-[#0F172A] truncate">{job.role}</h3>
+                      <h3 className={isAdmin ? 'font-semibold text-gray-900 truncate' : 'font-bold text-[16px] text-[#0F172A] truncate'}>{job.role}</h3>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {!isAdmin && appliedJobIds.has(job.id) && (
                           <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full font-bold bg-[#EEF2FF] text-[#1D4ED8]">
@@ -572,7 +597,7 @@ export default function JobsPage({ isAdmin = false }) {
                         </span>
                       </div>
                     </div>
-                    <p className="text-[#475569] text-[13px] font-medium mt-0.5 truncate">
+                    <p className={isAdmin ? 'text-sm text-gray-500 mt-0.5 truncate' : 'text-[#475569] text-[13px] font-medium mt-0.5 truncate'}>
                       {job.company} · {job.location}
                     </p>
                     <div className="flex flex-wrap items-center gap-2 mt-3">
@@ -604,22 +629,22 @@ export default function JobsPage({ isAdmin = false }) {
                       <button
                         type="button"
                         onClick={() => navigate(`/admin/jobs/${job.id}/edit`)}
-                        className="bg-[#F4F6FB] text-[#334155] text-sm font-semibold px-4 py-2.5 rounded-[12px] hover:bg-slate-200 transition-colors inline-flex items-center gap-1.5"
+                        className="bg-white border border-gray-200 text-gray-700 text-sm font-semibold px-3.5 py-2 rounded-xl hover:bg-gray-50 transition-colors inline-flex items-center gap-1.5"
                       >
-                        <Pencil className="w-4 h-4" /> Manage
+                        <Pencil className="w-4 h-4" /> Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => toggleOpen(job)}
                         disabled={togglingId === job.id}
-                        className="text-[#334155] text-sm font-semibold px-3 py-2.5 rounded-[12px] hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
+                        className="text-gray-700 text-sm font-semibold px-3 py-2 rounded-xl hover:bg-gray-100 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
                       >
                         {closingInfo(job.raw).tone === 'closed' ? 'Reopen' : 'Close'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(job)}
-                        className="text-red-600 text-sm font-semibold px-3 py-2.5 rounded-[12px] hover:bg-red-50 transition-colors inline-flex items-center gap-1.5"
+                        className="text-rose-600 text-sm font-semibold px-3 py-2 rounded-xl hover:bg-rose-50 transition-colors inline-flex items-center gap-1.5"
                         aria-label={`Delete ${job.role} at ${job.company}`}
                       >
                         <Trash2 className="w-4 h-4" /> Delete

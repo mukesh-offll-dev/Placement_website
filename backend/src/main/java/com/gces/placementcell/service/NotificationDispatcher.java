@@ -42,6 +42,14 @@ public class NotificationDispatcher {
     /** Optional: push to the student mobile app. Set by Spring; absent in plain unit tests. */
     private PushNotificationService pushService;
 
+    /** Optional: real-time reload signals to open screens. Absent in plain unit tests. */
+    private com.gces.placementcell.security.SessionEvents sessionEvents;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSessionEvents(com.gces.placementcell.security.SessionEvents sessionEvents) {
+        this.sessionEvents = sessionEvents;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setPushService(PushNotificationService pushService) {
         this.pushService = pushService;
@@ -80,19 +88,23 @@ public class NotificationDispatcher {
             return 0;
         }
         Stored stored = transactionTemplate.execute(status -> store(event));
-        if (stored == null || stored.emails().isEmpty()) {
+        if (stored == null || stored.recipientIds().isEmpty()) {
             return 0;
         }
+        // Fastest first: open screens reload, then the phone push, then the (slow) emails.
+        if (sessionEvents != null) {
+            LiveUpdates.topicsFor(event.type()).forEach(topic -> sessionEvents.sendChange(stored.recipientIds(), topic));
+        }
+        pushToStudents(event, stored);
         if (event.sendEmail()) {
             sendEmails(event, stored.emails());
         }
-        pushToStudents(event, stored);
-        return stored.emails().size();
+        return stored.recipientIds().size();
     }
 
     /** What store() saved: the recipients' addresses, the students among them, and the notification id. */
-    private record Stored(List<String> emails, List<Long> studentIds, Long notificationId) {
-        static final Stored NONE = new Stored(List.of(), List.of(), null);
+    private record Stored(List<Long> recipientIds, List<String> emails, List<Long> studentIds, Long notificationId) {
+        static final Stored NONE = new Stored(List.of(), List.of(), List.of(), null);
     }
 
     /** Also pushes the notification to the student mobile app (does nothing until Firebase is configured). */
@@ -144,6 +156,7 @@ public class NotificationDispatcher {
 
         // Everyone gets the in-app notification; the emails skip a student's stand-in address.
         return new Stored(
+                recipients.stream().map(User::getId).toList(),
                 recipients.stream().map(User::getEmail).filter(Objects::nonNull).toList(),
                 recipients.stream().filter(u -> com.gces.placementcell.entity.enums.UserRole.STUDENT.equals(u.getRole()))
                         .map(User::getId).toList(),

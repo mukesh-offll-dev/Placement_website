@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   FileText,
@@ -133,25 +134,30 @@ export default function StudentApplicationsPage() {
   const applicationsRequest = useRef(null);
   const timelineRequests = useRef(new Map());
 
-  const loadApplications = useCallback(async () => {
+  // quiet: a live update. Keep the list and the open card on screen; refresh the open card's timeline.
+  const loadApplications = useCallback(async ({ quiet = false } = {}) => {
     applicationsRequest.current?.abort();
     timelineRequests.current.forEach((controller) => controller.abort());
     timelineRequests.current.clear();
 
     const controller = new AbortController();
     applicationsRequest.current = controller;
-    setLoadState('loading');
+    if (!quiet) {
+      setLoadState('loading');
+      setExpanded(null);
+    }
     setTimelineDetails({});
-    setExpanded(null);
 
     try {
       const result = await studentService.getMyApplications({ signal: controller.signal });
       if (applicationsRequest.current === controller) {
         setApplications(result);
         setLoadState('success');
+        const open = quiet && result.find((a) => a.id === expandedRef.current);
+        if (open) loadTimelineRef.current?.(open);
       }
     } catch {
-      if (applicationsRequest.current === controller && !controller.signal.aborted) {
+      if (applicationsRequest.current === controller && !controller.signal.aborted && !quiet) {
         setLoadState('error');
       }
     } finally {
@@ -170,6 +176,8 @@ export default function StudentApplicationsPage() {
       requests.clear();
     };
   }, [loadApplications]);
+
+  useLiveRefresh('applications', () => loadApplications({ quiet: true }));
 
   const loadTimeline = useCallback(async (application) => {
     if (timelineRequests.current.has(application.id)) {
@@ -206,6 +214,11 @@ export default function StudentApplicationsPage() {
       }
     }
   }, []);
+
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
+  const loadTimelineRef = useRef(loadTimeline);
+  loadTimelineRef.current = loadTimeline;
 
   const confirmWithdraw = async () => {
     if (!withdrawTarget) return;

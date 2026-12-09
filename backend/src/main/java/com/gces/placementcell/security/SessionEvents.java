@@ -3,11 +3,14 @@ package com.gces.placementcell.security;
 import com.gces.placementcell.service.AccountNoticeMailer;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -55,6 +58,67 @@ public class SessionEvents {
             remove.run();
         }
         return emitter;
+    }
+
+    /**
+     * Tells these users' open screens that something they show changed (topic: applications, jobs,
+     * profile, notifications, verifications, placements). The screen reloads that data itself; the
+     * message carries no data. Callers send it after the change is committed.
+     */
+    public void sendChange(Collection<Long> userIds, String topic) {
+        if (userIds == null) {
+            return;
+        }
+        for (Long userId : new java.util.HashSet<>(userIds)) {
+            send(streams.get(userId), "change", topic);
+        }
+    }
+
+    /** The same signal to every open stream (job list changes that everyone sees). */
+    public void broadcastChange(String topic) {
+        streams.values().forEach(list -> send(list, "change", topic));
+    }
+
+    /** Ids of users with a stream open right now. */
+    public Set<Long> connectedUserIds() {
+        Set<Long> ids = new java.util.HashSet<>();
+        streams.forEach((id, list) -> {
+            if (!list.isEmpty()) {
+                ids.add(id);
+            }
+        });
+        return ids;
+    }
+
+    /**
+     * A comment line every 25 s keeps idle streams open through proxies (Render, mobile networks)
+     * and drops the streams of clients that went away.
+     */
+    @Scheduled(fixedDelay = 25_000)
+    public void heartbeat() {
+        streams.values().forEach(list -> {
+            for (SseEmitter emitter : list) {
+                try {
+                    emitter.send(SseEmitter.event().comment("ping"));
+                } catch (IOException | IllegalStateException ex) {
+                    list.remove(emitter);
+                }
+            }
+        });
+        streams.entrySet().removeIf(e -> e.getValue().isEmpty());
+    }
+
+    private static void send(List<SseEmitter> list, String name, String data) {
+        if (list == null || list.isEmpty()) {
+            return;
+        }
+        for (SseEmitter emitter : list) {
+            try {
+                emitter.send(SseEmitter.event().name(name).data(data));
+            } catch (IOException | IllegalStateException ex) {
+                list.remove(emitter);
+            }
+        }
     }
 
     /** Tells every open stream of this user to re-check their session. */

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import notificationService from '../services/api/notificationService';
+import useLiveRefresh from './useLiveRefresh';
 
 /** Fired by anything that changes read state, so the bell badge updates without waiting for the poll. */
 export const NOTIFICATIONS_CHANGED = 'notifications:changed';
@@ -40,6 +41,8 @@ export default function useUnreadNotifications() {
       window.removeEventListener('focus', refresh);
     };
   }, [refresh]);
+
+  useLiveRefresh('notifications', refresh);
 
   return { count, refresh };
 }

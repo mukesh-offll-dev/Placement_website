@@ -69,6 +69,16 @@ public class RecruitmentService {
     private final UserRepository userRepository;
     private final ApplicationService applicationService;
     private final JobRoundSync roundSync;
+    private final LiveUpdates liveUpdates;
+
+    /** Round or archive changes: staff views of the job, and its applicants (round names show to them). */
+    private void roundsChanged(Long jobId) {
+        liveUpdates.toStaff(LiveUpdates.APPLICATIONS);
+        liveUpdates.toUsers(applicationRepository.findPipelineByJobId(jobId).stream()
+                .filter(a -> a.getStudentProfile() != null && a.getStudentProfile().getUser() != null)
+                .map(a -> a.getStudentProfile().getUser().getId())
+                .toList(), LiveUpdates.APPLICATIONS);
+    }
 
     // ------------------------------------------------------------------ board
 
@@ -253,6 +263,7 @@ public class RecruitmentService {
                 : Math.max(0, Math.min(rounds.size(), request.position() - 1));
         rounds.add(index, round);
         roundSync.apply(job, rounds);
+        roundsChanged(jobId);
         return pipeline(jobId);
     }
 
@@ -272,6 +283,7 @@ public class RecruitmentService {
         } else {
             roundRepository.save(round);
         }
+        roundsChanged(jobId);
         return pipeline(jobId);
     }
 
@@ -287,6 +299,7 @@ public class RecruitmentService {
         List<JobSelectionRound> rounds = new ArrayList<>(JobRoundSync.ordered(job));
         rounds.remove(round);
         roundSync.apply(job, rounds);
+        roundsChanged(jobId);
         return pipeline(jobId);
     }
 
@@ -302,6 +315,7 @@ public class RecruitmentService {
         Map<Long, JobSelectionRound> byId = current.stream()
                 .collect(Collectors.toMap(JobSelectionRound::getId, r -> r));
         roundSync.apply(job, roundIds.stream().map(byId::get).toList());
+        roundsChanged(jobId);
         return pipeline(jobId);
     }
 
@@ -319,6 +333,7 @@ public class RecruitmentService {
         job.setRecruitmentArchived(archived);
         job.setArchivedAt(archived ? LocalDateTime.now() : null);
         jobRepository.save(job);
+        liveUpdates.toStaff(LiveUpdates.APPLICATIONS);
         return pipeline(jobId).job();
     }
 

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -171,9 +172,11 @@ export default function StudentProfile() {
     notifyVerificationChanged(resp);
   }, []);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setFetchError(null);
+  const loadAll = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) {
+      setLoading(true);
+      setFetchError(null);
+    }
     try {
       const [draftRes, profileRes] = await Promise.allSettled([
         getDraft(),
@@ -183,9 +186,9 @@ export default function StudentProfile() {
       applyDraft(draftRes.value);
       setProfile(profileRes.status === 'fulfilled' ? profileRes.value : null);
     } catch (err) {
-      setFetchError(err?.message || 'Unable to load your profile from the server.');
+      if (!quiet) setFetchError(err?.message || 'Unable to load your profile from the server.');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [applyDraft]);
 
@@ -196,6 +199,12 @@ export default function StudentProfile() {
   // ── derived state ────────────────────────────────────────────────────────────
   const official = useMemo(() => normalizeProfileData(draft?.official), [draft]);
   const hasUnsavedChanges = useMemo(() => !profileDataEqual(data, savedData), [data, savedData]);
+  // Live: a staff decision or an officer's edit reloads the profile, but never over the student's unsaved edits.
+  const unsavedRef = useRef(hasUnsavedChanges);
+  unsavedRef.current = hasUnsavedChanges;
+  useLiveRefresh('profile', () => {
+    if (!unsavedRef.current) loadAll({ quiet: true });
+  });
   const changedSections = useMemo(() => {
     if (!hasUnsavedChanges && Array.isArray(draft?.changedSections)) return parseSectionList(draft.changedSections);
     return computeChangedSections(data, official);

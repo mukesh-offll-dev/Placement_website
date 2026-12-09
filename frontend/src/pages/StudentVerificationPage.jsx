@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -96,6 +97,9 @@ function RequestDetail({ id, onBack }) {
     load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  // A staff decision on this request shows up without a reload.
+  useLiveRefresh('profile', () => load());
 
   const loading = state.id !== id;
   const { detail, error } = state;
@@ -263,8 +267,8 @@ export default function StudentVerificationPage() {
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
 
-  const load = useCallback(async (signal) => {
-    setStatus('loading');
+  const load = useCallback(async (signal, { quiet = false } = {}) => {
+    if (!quiet) setStatus('loading');
     try {
       const [draftRes, historyRes, profileRes] = await Promise.allSettled([
         getDraft({ signal }),
@@ -282,7 +286,7 @@ export default function StudentVerificationPage() {
       if (nextDraft) notifyVerificationChanged(nextDraft);
       setStatus('ready');
     } catch (err) {
-      if (err?.code === 'ERR_CANCELED') return;
+      if (err?.code === 'ERR_CANCELED' || quiet) return;
       setError(err?.message || 'Could not load your verification history.');
       setStatus('error');
     }
@@ -293,6 +297,8 @@ export default function StudentVerificationPage() {
     load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  useLiveRefresh('profile', () => load(undefined, { quiet: true }));
 
   const open = (id) => {
     setSearchParams({ id: String(id) });

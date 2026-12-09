@@ -14,6 +14,7 @@ import StudentSidebar from '../components/StudentSidebar';
 import { useAuth } from '../context/AuthContext';
 import { toastInfo } from '../utils/toast';
 import useUnreadNotifications from '../hooks/useUnreadNotifications';
+import useSessionGuard from '../hooks/useSessionGuard';
 import useVerificationStatus from '../components/student/useVerificationStatus';
 
 const breadcrumbMap = {
@@ -50,6 +51,7 @@ export default function StudentLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user: currentUser, logout } = useAuth();
+  useSessionGuard();
   const { count: unreadCount } = useUnreadNotifications();
   const { status: draftStatus, profileVerificationStatus } = useVerificationStatus();
   const verificationStatus =
