@@ -60,7 +60,7 @@ export default function ActionsCell({ primary, items, label, busy = false, stick
   const PrimaryIcon = primary.icon;
   return (
     <div
-      className={`flex items-center justify-end gap-2 ${sticky ? 'sticky right-0 bg-white group-hover:bg-gray-50 pl-2' : ''}`}
+      className={`flex items-center justify-end gap-2 ${sticky ? 'sticky right-0 self-stretch bg-white group-hover:bg-gray-50 pl-2 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]' : ''}`}
     >
       <button
         type="button"

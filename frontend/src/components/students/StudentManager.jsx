@@ -340,8 +340,9 @@ export default function StudentManager({
   const showDeptColumn = !fixedDepartment;
   const grid = {
     gridTemplateColumns: showDeptColumn
-      ? '32px 1.2fr 1.4fr 0.7fr 0.7fr 0.5fr 0.8fr 0.9fr 132px'
-      : '32px 1.2fr 1.5fr 0.7fr 0.5fr 0.8fr 0.9fr 132px',
+      // Minimum widths keep the status badges in their own column, clear of the pinned Actions cell.
+      ? '32px minmax(110px,1.2fr) minmax(140px,1.4fr) minmax(64px,0.7fr) minmax(72px,0.7fr) minmax(48px,0.5fr) minmax(120px,0.9fr) minmax(112px,0.9fr) 132px'
+      : '32px minmax(110px,1.2fr) minmax(140px,1.5fr) minmax(72px,0.7fr) minmax(48px,0.5fr) minmax(120px,0.9fr) minmax(112px,0.9fr) 132px',
   };
   const noAddDepartments = !fixedDepartment && activeDepartments.length === 0;
   const actions = bulkActionsFor(lifecycle, { canRestore });
@@ -461,7 +462,7 @@ export default function StudentManager({
       )}
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-x-auto">
-        <div className="min-w-[880px]">
+        <div className="min-w-[960px]">
           <div style={grid} className="grid gap-3 px-4 py-3 bg-gray-50 text-xs font-semibold text-gray-600 border-b border-gray-200 items-center">
             <div>
               <input
@@ -481,7 +482,7 @@ export default function StudentManager({
             <div>CGPA</div>
             <div>Status</div>
             <div>Verification</div>
-            <div className="text-right sticky right-0 bg-gray-50">Actions</div>
+            <div className="text-right sticky right-0 bg-gray-50 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]">Actions</div>
           </div>
 
           {loading ? (
@@ -541,7 +542,7 @@ export default function StudentManager({
                   <div className="text-gray-700">{s.cgpa ?? '—'}</div>
                   <div className="flex flex-wrap gap-1">
                     <LifecycleBadge status={lifecycleOf(s)} />
-                    {notSetUp && <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-yellow-100 text-yellow-700">Setup pending</span>}
+                    {notSetUp && <span className="whitespace-nowrap text-[10px] px-2 py-0.5 rounded-full font-semibold bg-yellow-100 text-yellow-700">Setup pending</span>}
                   </div>
                   <div><VerificationBadge status={s.profileVerificationStatus} /></div>
                   <ActionsCell

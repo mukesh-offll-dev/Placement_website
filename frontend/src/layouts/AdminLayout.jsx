@@ -35,6 +35,8 @@ const breadcrumbMap = {
   '/admin/departments': [{ label: 'Admin', to: '/admin/dashboard' }, { label: 'Departments & Faculty' }],
   '/admin/verifications': [{ label: 'Admin', to: '/admin/dashboard' }, { label: 'Verifications' }],
   '/admin/audit-logs': [{ label: 'Admin', to: '/admin/dashboard' }, { label: 'Audit Log' }],
+  '/admin/officers': [{ label: 'Admin', to: '/admin/dashboard' }, { label: 'Placement Officers' }],
+  '/admin/account': [{ label: 'Admin', to: '/admin/dashboard' }, { label: 'My Account' }],
 };
 
 const timeAgo = (timestamp) => {
@@ -106,6 +108,13 @@ export default function AdminLayout() {
         { label: 'Admin', to: '/admin/dashboard' },
         { label: 'Verifications', to: '/admin/verifications' },
         { label: 'Review' },
+      ];
+    }
+    if (location.pathname.startsWith('/admin/applications/jobs/')) {
+      return [
+        { label: 'Admin', to: '/admin/dashboard' },
+        { label: 'Applications', to: '/admin/applications' },
+        { label: 'Recruitment' },
       ];
     }
     if (location.pathname.startsWith('/admin/students/')) {
