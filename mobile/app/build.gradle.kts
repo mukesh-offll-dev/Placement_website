@@ -20,6 +20,14 @@ val localProps = Properties().apply {
 // API base URLs (must end in /api). Override in local.properties: api.debug=..., api.release=...
 val debugApi = localProps.getProperty("api.debug") ?: "http://10.0.2.2:8080/api"
 val releaseApi = localProps.getProperty("api.release") ?: "https://placement-cell-api-bj9i.onrender.com/api"
+// Release signing: CI passes RELEASE_* environment variables; locally they come from local.properties
+// (release.storeFile, release.storePassword, release.keyAlias, release.keyPassword).
+fun releaseSetting(key: String): String? =
+    System.getenv("RELEASE_" + key.uppercase().replace(".", "_")) ?: localProps.getProperty("release.$key")
+val releaseStoreFile = releaseSetting("storeFile")
+// CI numbers every build (APP_VERSION_CODE / APP_VERSION_NAME) so the in-app updater sees each one as newer.
+val appVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 3
+val appVersionName = System.getenv("APP_VERSION_NAME") ?: "1.1.1"
 // The web app host, used for "share job" links and the password-reset link.
 val webHost = localProps.getProperty("web.host") ?: "placement-cell-sandbox.vercel.app"
 
@@ -31,8 +39,8 @@ android {
         applicationId = "com.gces.placement.student"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         buildConfigField("String", "WEB_HOST", "\"$webHost\"")
         buildConfigField("boolean", "FIREBASE_CONFIGURED", hasFirebaseConfig.toString())
         manifestPlaceholders["webHost"] = webHost
@@ -40,12 +48,11 @@ android {
 
     signingConfigs {
         create("release") {
-            val ks = localProps.getProperty("release.storeFile")
-            if (ks != null) {
-                storeFile = rootProject.file(ks)
-                storePassword = localProps.getProperty("release.storePassword")
-                keyAlias = localProps.getProperty("release.keyAlias")
-                keyPassword = localProps.getProperty("release.keyPassword")
+            if (releaseStoreFile != null) {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = releaseSetting("storePassword")
+                keyAlias = releaseSetting("keyAlias")
+                keyPassword = releaseSetting("keyPassword")
             }
         }
     }
@@ -59,7 +66,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (localProps.getProperty("release.storeFile") != null) {
+            signingConfig = if (releaseStoreFile != null) {
                 signingConfigs.getByName("release")
             } else {
                 // No release key configured yet: sign with the debug key so the APK still installs for testing.

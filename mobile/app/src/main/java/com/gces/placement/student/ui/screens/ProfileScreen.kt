@@ -36,6 +36,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.gces.placement.student.StudentApp
+import com.gces.placement.student.update.AppUpdater
 import com.gces.placement.student.core.*
 import com.gces.placement.student.core.ProfileDraft.list
 import com.gces.placement.student.core.ProfileDraft.obj
@@ -594,10 +595,44 @@ private fun AccountGroup(
             }
         })
         ListRow("Change password", onChangePassword, leading = Icons.Outlined.Password)
+        AppUpdateRow()
         ListRow("Sign out", onSignOut, titleColor = Brand.Danger, bold = true, leading = Icons.AutoMirrored.Outlined.Logout, chevron = false)
     }
 }
 
+
+/** "App version" row: shows the installed version and checks GitHub Releases for a newer build. */
+@Composable
+private fun AppUpdateRow() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val available by AppUpdater.available.collectAsState()
+    var checking by remember { mutableStateOf(false) }
+    ListRow("App version ${com.gces.placement.student.BuildConfig.VERSION_NAME}", {
+        if (available != null) { AppUpdater.dialogOpen.value = true; return@ListRow }
+        if (checking) return@ListRow
+        if (!AppUpdater.enabled) {
+            android.widget.Toast.makeText(context, "Updates are checked in release builds only.", android.widget.Toast.LENGTH_SHORT).show()
+            return@ListRow
+        }
+        checking = true
+        scope.launch {
+            val message = try {
+                if (AppUpdater.check(quiet = false) != null) { AppUpdater.dialogOpen.value = true; null } else "You have the latest version."
+            } catch (e: Exception) {
+                "Could not check for updates. Try again later."
+            }
+            checking = false
+            message?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+        }
+    }, leading = Icons.Outlined.SystemUpdate, trailing = {
+        when {
+            checking -> CircularProgressIndicator(Modifier.size(16.dp), color = Brand.Primary, strokeWidth = 2.dp)
+            available != null -> StatusWord("Update available", Brand.Primary)
+            else -> StatusWord("Check for updates", Brand.Muted)
+        }
+    })
+}
 
 // ------------------------------------------------------------------ section sheets
 

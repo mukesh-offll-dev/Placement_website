@@ -1,6 +1,8 @@
 package com.gces.placement.student.ui
 
 import android.net.Uri
+import com.gces.placement.student.update.AppUpdater
+import com.gces.placement.student.update.UpdateHost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -198,6 +200,11 @@ fun MainShell(pendingLink: MutableStateFlow<PendingLink?>, onLogout: () -> Unit)
         }
     }
 
+    // A newer build on GitHub Releases → offer it once per launch (release builds only).
+    LaunchedEffect(Unit) {
+        if (AppUpdater.enabled && AppUpdater.check() != null) AppUpdater.dialogOpen.value = true
+    }
+
     // Tapped push notification → its screen.
     val link by pendingLink.collectAsState()
     LaunchedEffect(link) {
@@ -207,6 +214,8 @@ fun MainShell(pendingLink: MutableStateFlow<PendingLink?>, onLogout: () -> Unit)
     }
 
     shell.logout = onLogout
+
+    UpdateHost()
 
     CompositionLocalProvider(LocalShell provides shell) {
         Scaffold(
