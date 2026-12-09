@@ -18,4 +18,9 @@ public interface JobSelectionRoundRepository extends JpaRepository<JobSelectionR
     Optional<JobSelectionRound> findByJobIdAndRoundNumber(Long jobId, Short roundNumber);
 
     void deleteByJobId(Long jobId);
+
+    /** Round count per job, for many jobs in one query. */
+    @org.springframework.data.jpa.repository.Query(
+            "SELECT r.job.id, COUNT(r) FROM JobSelectionRound r WHERE r.job.id IN :jobIds GROUP BY r.job.id")
+    List<Object[]> countByJobIds(@org.springframework.data.repository.query.Param("jobIds") java.util.Collection<Long> jobIds);
 }

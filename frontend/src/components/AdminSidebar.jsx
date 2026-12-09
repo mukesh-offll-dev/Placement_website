@@ -12,6 +12,7 @@ import {
   History,
   Settings,
   UserCog,
+  Trophy,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import BrandLogo from './BrandLogo';
@@ -21,6 +22,7 @@ import { toastInfo } from '../utils/toast';
 const navItems = [
   { to: '/admin/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/admin/applications', icon: FileCheck, label: 'Applications' },
+  { to: '/admin/placements', icon: Trophy, label: 'Placement Records' },
   { to: '/admin/students', icon: Users, label: 'Students' },
   { to: '/admin/jobs', icon: Briefcase, label: 'Job Drives' },
   { to: '/admin/departments', icon: Building2, label: 'Departments & Faculty', adminOnly: true },

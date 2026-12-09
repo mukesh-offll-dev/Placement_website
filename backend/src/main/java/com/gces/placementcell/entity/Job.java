@@ -160,6 +160,18 @@ public class Job {
     @Column(name = "is_deleted", nullable = false)
     private Boolean isDeleted = false;
 
+    /**
+     * Recruitment for this drive is finished and it is moved out of the active Applications board.
+     * Independent of {@link #isDeleted}: an archived drive keeps its applications and stays editable
+     * by restoring it.
+     */
+    @Builder.Default
+    @Column(name = "recruitment_archived", nullable = false)
+    private Boolean recruitmentArchived = false;
+
+    @Column(name = "archived_at")
+    private LocalDateTime archivedAt;
+
     // -- Domain Relationships
     @OneToMany(mappedBy = "job", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @Builder.Default

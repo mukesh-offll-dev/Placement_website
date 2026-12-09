@@ -11,7 +11,8 @@ public record JobSelectionRoundResponse(
         Short roundNumber,
         String roundName,
         DriveMode roundMode,
-        LocalDate scheduledOn
+        LocalDate scheduledOn,
+        String description
 ) {
 
     public static JobSelectionRoundResponse from(JobSelectionRound round) {
@@ -23,7 +24,8 @@ public record JobSelectionRoundResponse(
                 round.getRoundNumber(),
                 round.getRoundName(),
                 round.getRoundMode(),
-                round.getScheduledOn()
+                round.getScheduledOn(),
+                round.getDescription()
         );
     }
 }

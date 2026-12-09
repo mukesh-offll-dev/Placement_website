@@ -56,6 +56,14 @@ public class ApplicationService {
      */
     private final boolean emailStudentApplicationEvents;
 
+    /** Keeps the permanent placement records in step; absent only in plain unit tests. */
+    private PlacementRecordService placementRecords;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPlacementRecords(PlacementRecordService placementRecords) {
+        this.placementRecords = placementRecords;
+    }
+
     public ApplicationService(JobApplicationRepository applicationRepository,
                               ApplicationTimelineRepository timelineRepository,
                               JobRepository jobRepository,
@@ -214,19 +222,52 @@ public class ApplicationService {
         String stage = request.currentStage() == null || request.currentStage().isBlank()
                 ? formatStatus(request.status())
                 : request.currentStage().trim();
-        application.setStatus(request.status());
-        application.setCurrentStage(stage);
-        application.setCurrentRound(round);
-        application.setReviewedBy(reviewer);
-        application.setRemarks(request.remarks());
         LocalDate stageDate = request.stageDate() != null ? request.stageDate() : LocalDate.now();
         TimelineStatus timelineStatus = (request.status() == ApplicationStatus.INTERVIEW && request.stageDate() != null)
                 ? TimelineStatus.UPCOMING
                 : TimelineStatus.DONE;
-        addTimeline(application, stage, stageDate, timelineStatus, request.remarks(), reviewer);
+        JobApplication saved = applyStaffChange(application, reviewer, request.status(), stage, round,
+                request.remarks(), stageDate, timelineStatus);
+
+        String role = describeJob(saved.getJob());
+        StringBuilder message = new StringBuilder("Your application for ").append(role)
+                .append(" is now: ").append(stage).append('.');
+        if (request.remarks() != null && !request.remarks().isBlank()) {
+            message.append("\nNote from the placement cell: ").append(request.remarks().trim());
+        }
+        notifyStudent(saved.getStudentProfile(), reviewer, "Application update: " + stage + " - " + role,
+                message.toString());
+        return JobApplicationResponse.withTimeline(saved);
+    }
+
+    /**
+     * The status change itself, shared by the single-application update and the recruitment
+     * workspace's bulk actions: validates the transition, records the stage on the timeline, keeps
+     * the student's placement and the placement records in step, and saves. Sends no notification.
+     *
+     * @param application loaded with its timeline
+     */
+    @Transactional(noRollbackFor = BadRequestException.class)
+    public JobApplication applyStaffChange(JobApplication application, User reviewer, ApplicationStatus status,
+                                           String stage, JobSelectionRound round, String remarks,
+                                           LocalDate stageDate, TimelineStatus timelineStatus) {
+        ApplicationStatus previous = application.getStatus();
+        if (status == ApplicationStatus.WITHDRAWN) {
+            throw new BadRequestException("Students must withdraw their own applications");
+        }
+        if (!isAllowedTransition(previous, status)) {
+            throw new BadRequestException("Cannot change an application from " + previous + " to " + status);
+        }
+        application.setStatus(status);
+        application.setCurrentStage(stage);
+        application.setCurrentRound(round);
+        application.setReviewedBy(reviewer);
+        application.setRemarks(remarks);
+        addTimeline(application, stage, stageDate == null ? LocalDate.now() : stageDate,
+                timelineStatus == null ? TimelineStatus.DONE : timelineStatus, remarks, reviewer);
 
         // If the application is SELECTED, also update the student profile's placement details if not already placed
-        if (request.status() == ApplicationStatus.SELECTED && application.getStudentProfile() != null) {
+        if (status == ApplicationStatus.SELECTED && application.getStudentProfile() != null) {
             StudentProfile profile = application.getStudentProfile();
             if (profile.getPlacementStatus() != PlacementStatus.PLACED) {
                 profile.setPlacementStatus(PlacementStatus.PLACED);
@@ -241,22 +282,22 @@ public class ApplicationService {
 
         // Moving away from SELECTED (offer revoked/declined): undo the placement it recorded,
         // unless another application of the student is still SELECTED.
-        if (previous == ApplicationStatus.SELECTED && request.status() != ApplicationStatus.SELECTED
+        if (previous == ApplicationStatus.SELECTED && status != ApplicationStatus.SELECTED
                 && application.getStudentProfile() != null) {
             revertPlacement(application);
         }
 
         JobApplication saved = applicationRepository.save(application);
-
-        String role = describeJob(saved.getJob());
-        StringBuilder message = new StringBuilder("Your application for ").append(role)
-                .append(" is now: ").append(stage).append('.');
-        if (request.remarks() != null && !request.remarks().isBlank()) {
-            message.append("\nNote from the placement cell: ").append(request.remarks().trim());
+        if (placementRecords != null) {
+            if (status == ApplicationStatus.SELECTED) {
+                placementRecords.onSelected(saved, reviewer, remarks == null || remarks.isBlank()
+                        ? stage : stage + " - " + remarks.trim());
+            } else if (previous == ApplicationStatus.SELECTED) {
+                placementRecords.onDeselected(saved, reviewer, remarks == null || remarks.isBlank()
+                        ? "Moved to " + stage : remarks.trim());
+            }
         }
-        notifyStudent(saved.getStudentProfile(), reviewer, "Application update: " + stage + " - " + role,
-                message.toString());
-        return JobApplicationResponse.withTimeline(saved);
+        return saved;
     }
 
     /**
@@ -340,13 +381,25 @@ public class ApplicationService {
     }
 
     /** In-app + email notice for the student who owns the application. */
-    private void notifyStudent(StudentProfile student, User createdBy, String title, String message) {
+    void notifyStudent(StudentProfile student, User createdBy, String title, String message) {
         if (student == null || student.getUser() == null || createdBy == null) {
             return;
         }
         eventPublisher.publishEvent(new UserNotificationEvent(
                 List.of(student.getUser().getId()), createdBy.getId(), title, message,
                 NotificationType.APPLICATION, NotificationPriority.NORMAL, null, "/student/applications",
+                emailStudentApplicationEvents));
+    }
+
+    /** One in-app (+ email, + push) notice to several students with the same text. */
+    void notifyStudents(java.util.Collection<Long> studentUserIds, User createdBy, Long jobId,
+                        String title, String message) {
+        if (studentUserIds == null || studentUserIds.isEmpty() || createdBy == null) {
+            return;
+        }
+        eventPublisher.publishEvent(new UserNotificationEvent(
+                List.copyOf(studentUserIds), createdBy.getId(), title, message,
+                NotificationType.APPLICATION, NotificationPriority.NORMAL, jobId, "/student/applications",
                 emailStudentApplicationEvents));
     }
 
@@ -371,7 +424,7 @@ public class ApplicationService {
                 ? "A student" : student.getFullName().trim();
     }
 
-    private static String describeJob(Job job) {
+    static String describeJob(Job job) {
         if (job == null) {
             return "a job";
         }
@@ -411,7 +464,7 @@ public class ApplicationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Application", "id", applicationId));
     }
 
-    private void addTimeline(JobApplication application, String stage, LocalDate date,
+    void addTimeline(JobApplication application, String stage, LocalDate date,
                              TimelineStatus status, String remarks, User reviewer) {
         var timeline = timelineRepository.findByJobApplicationIdOrderByDisplayOrderAsc(application.getId());
         if (timeline.size() >= Short.MAX_VALUE) {
@@ -430,7 +483,7 @@ public class ApplicationService {
         application.addTimeline(entry);
     }
 
-    private String formatStatus(ApplicationStatus status) {
+    static String formatStatus(ApplicationStatus status) {
         return switch (status) {
             case UNDER_REVIEW -> "Under Review";
             case SHORTLISTED -> "Shortlisted";

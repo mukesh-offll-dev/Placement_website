@@ -64,4 +64,9 @@ public class JobSelectionRound {
 
     @Column(name = "scheduled_on")
     private LocalDate scheduledOn;
+
+    /** What happens in the round (venue, duration, instructions); shown to staff and in notifications. */
+    @Size(max = 500, message = "Round description cannot exceed 500 characters")
+    @Column(name = "description", length = 500)
+    private String description;
 }

@@ -111,4 +111,9 @@ public interface JobRepository extends JpaRepository<Job, Long> {
             """)
     int closeExpiredJobs(@Param("closedStatus") JobStatus closedStatus,
                          @Param("today") LocalDate today);
+
+    /** Every job (deleted ones included) with its company, for the recruitment board. */
+    @EntityGraph(attributePaths = {"company"})
+    @Query("SELECT j FROM Job j")
+    List<Job> findAllForRecruitmentBoard();
 }

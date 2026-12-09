@@ -95,4 +95,45 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
             GROUP BY a.status
             """)
     List<Object[]> countGroupedByStatusForJob(@Param("jobId") Long jobId);
+
+    /** SELECTED applications that have no placement record yet (backfill). */
+    @EntityGraph(attributePaths = {"studentProfile", "studentProfile.placedCompany", "job", "job.company"})
+    @Query("""
+            SELECT a FROM JobApplication a
+            WHERE a.status = com.gces.placementcell.entity.enums.ApplicationStatus.SELECTED
+              AND NOT EXISTS (SELECT r.id FROM PlacementRecord r WHERE r.application = a)
+            """)
+    List<JobApplication> findSelectedWithoutPlacementRecord();
+
+    /** Every application of one job with the student loaded (recruitment workspace). */
+    @EntityGraph(attributePaths = {"studentProfile", "currentRound"})
+    @Query("SELECT a FROM JobApplication a WHERE a.job.id = :jobId ORDER BY a.appliedOn ASC, a.id ASC")
+    List<JobApplication> findPipelineByJobId(@Param("jobId") Long jobId);
+
+    /** Per-job, per-status counts for many jobs in one query (recruitment board). */
+    @Query("""
+            SELECT a.job.id, a.status, COUNT(a), MAX(a.updatedAt)
+            FROM JobApplication a
+            WHERE a.job.id IN :jobIds
+            GROUP BY a.job.id, a.status
+            """)
+    List<Object[]> countGroupedByJobAndStatus(@Param("jobIds") java.util.Collection<Long> jobIds);
+
+    /** Candidates sitting in a round right now. */
+    long countByCurrentRoundId(Long roundId);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE JobApplication a SET a.currentRound = null WHERE a.currentRound.id IN :roundIds")
+    int clearCurrentRound(@Param("roundIds") java.util.Collection<Long> roundIds);
+
+    /**
+     * Application counts by job, status and student department (placement analytics). The job's
+     * posted date rides along so callers can group by academic year.
+     */
+    @Query("""
+            SELECT j.id, j.postedDate, a.status, s.departmentCode, s.batch, COUNT(a)
+            FROM JobApplication a JOIN a.job j JOIN a.studentProfile s
+            GROUP BY j.id, j.postedDate, a.status, s.departmentCode, s.batch
+            """)
+    List<Object[]> countForAnalytics();
 }

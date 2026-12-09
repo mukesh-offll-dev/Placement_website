@@ -23,6 +23,7 @@ import { getAdminVerificationSummary } from '../services/api/adminService';
 const breadcrumbMap = {
   '/admin/dashboard': [{ label: 'Admin', to: '/admin/dashboard' }, { label: 'Dashboard' }],
   '/admin/applications': [{ label: 'Admin', to: '/admin/dashboard' }, { label: 'Applications' }],
+  '/admin/placements': [{ label: 'Admin', to: '/admin/dashboard' }, { label: 'Placement Records' }],
   '/admin/students': [{ label: 'Admin', to: '/admin/dashboard' }, { label: 'Students' }],
   '/admin/students/manage': [
     { label: 'Admin', to: '/admin/dashboard' },

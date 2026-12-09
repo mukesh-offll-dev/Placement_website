@@ -168,4 +168,17 @@ public interface StudentProfileRepository extends JpaRepository<StudentProfile, 
            "WHERE (u IS NULL OR u.isDeleted = false) AND s.placementStatus = com.gces.placementcell.entity.enums.PlacementStatus.PLACED " +
            "AND s.departmentCode IS NOT NULL GROUP BY UPPER(s.departmentCode)")
     List<Object[]> countPlacedStudentsGroupedByDepartment();
+
+    /** PLACED students with no placement record at all (backfill of older placements). */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"placedCompany"})
+    @Query("""
+            SELECT s FROM StudentProfile s
+            WHERE s.placementStatus = com.gces.placementcell.entity.enums.PlacementStatus.PLACED
+              AND NOT EXISTS (SELECT r.id FROM PlacementRecord r WHERE r.student = s)
+            """)
+    List<StudentProfile> findPlacedWithoutPlacementRecord();
+
+    /** Light rows for placement analytics: id, department code, batch, of every non-deleted student. */
+    @Query("SELECT s.id, s.departmentCode, s.batch FROM StudentProfile s JOIN s.user u WHERE u.isDeleted = false")
+    List<Object[]> findAnalyticsRows();
 }

@@ -20,6 +20,8 @@ import AdminStudents from './pages/AdminStudents';
 import AdminStudentDetail from './pages/AdminStudentDetail';
 import AdminManageStudents from './pages/AdminManageStudents';
 import AdminApplications from './pages/AdminApplications';
+import AdminRecruitmentJob from './pages/AdminRecruitmentJob';
+import AdminPlacements from './pages/AdminPlacements';
 import AdminJobDriveForm from './pages/AdminJobDriveForm';
 import AdminDepartmentsPage from './pages/AdminDepartmentsPage';
 import AdminOfficersPage from './pages/AdminOfficersPage';
@@ -115,6 +117,8 @@ export default function App() {
         >
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/applications" element={<AdminApplications />} />
+          <Route path="/admin/applications/jobs/:jobId" element={<AdminRecruitmentJob />} />
+          <Route path="/admin/placements" element={<AdminPlacements />} />
           <Route path="/admin/students" element={<AdminStudents />} />
           {/* Specific path before :id, or "manage" is read as a student id. */}
           <Route path="/admin/students/manage" element={<AdminManageStudents />} />

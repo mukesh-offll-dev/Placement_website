@@ -46,9 +46,13 @@ const mapNotificationType = (rawType) => {
 
 /** Where "View details" should go. Students and admins have different pages for the same record. */
 const linkFor = (item, isAdmin, isFaculty) => {
+  const type = (item.rawType || '').toUpperCase();
+  // Staff notices about an application open that job's recruitment workspace.
+  if (isAdmin && (type === 'APPLICATION' || type === 'INTERVIEW') && item.relatedJobId) {
+    return `/admin/applications/jobs/${item.relatedJobId}`;
+  }
   if (item.actionUrl) return item.actionUrl;
   if (isFaculty) return null;
-  const type = (item.rawType || '').toUpperCase();
   if (type === 'APPLICATION' || type === 'INTERVIEW') {
     return isAdmin ? '/admin/applications' : '/student/applications';
   }

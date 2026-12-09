@@ -55,6 +55,14 @@ public class JobService {
         this.eventPublisher = eventPublisher;
     }
 
+    /** Keeps existing round rows when rounds are edited; absent only in plain unit tests. */
+    private JobRoundSync roundSync;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRoundSync(JobRoundSync roundSync) {
+        this.roundSync = roundSync;
+    }
+
     @Scheduled(cron = "0 0 0 * * *")
     @Transactional
     public void closeExpiredJobsScheduled() {
@@ -324,7 +332,9 @@ public class JobService {
         boolean replaceRounds = request.selectionRounds() != null
                 && !cleanList(request.selectionRounds()).equals(job.getSelectionRounds().stream()
                         .map(JobSelectionRound::getRoundName).toList());
-        if (replaceRounds) {
+        // Existing jobs reconcile rounds by name below (ids kept); the plain clear is the fallback.
+        boolean reconcileRounds = replaceRounds && job.getId() != null && roundSync != null;
+        if (replaceRounds && !reconcileRounds) {
             job.getSelectionRounds().clear();
         }
         if (job.getId() != null) {
@@ -373,7 +383,9 @@ public class JobService {
             uniquePerks.forEach(perk -> job.addPerk(JobPerk.builder().perk(perk).build()));
         }
 
-        if (replaceRounds) {
+        if (reconcileRounds) {
+            roundSync.applyNames(job, request.selectionRounds());
+        } else if (replaceRounds) {
             int roundNum = 1;
             for (String roundName : request.selectionRounds()) {
                 if (roundName != null && !roundName.isBlank()) {

@@ -75,6 +75,14 @@ public class AdminStudentServiceImpl implements AdminStudentService {
     private final AuditService auditService;
     private final StudentProfileVersionRepository versionRepository;
 
+    /** Placement records follow manual PLACED edits; absent only in plain unit tests. */
+    private com.gces.placementcell.service.PlacementRecordService placementRecords;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPlacementRecords(com.gces.placementcell.service.PlacementRecordService placementRecords) {
+        this.placementRecords = placementRecords;
+    }
+
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_IDS = 5000;
     private static final java.util.Set<String> SORTABLE_FIELDS = java.util.Set.of(
@@ -416,6 +424,12 @@ public class AdminStudentServiceImpl implements AdminStudentService {
         if (profile.getActiveBacklogs() != null && profile.getTotalBacklogs() != null
                 && profile.getActiveBacklogs() > profile.getTotalBacklogs()) {
             throw new BadRequestException("Active backlogs cannot be more than total backlogs");
+        }
+
+        // A student marked placed by hand gets a placement record behind it (when none exists).
+        if (request.getPlacementStatus() == PlacementStatus.PLACED && placementRecords != null) {
+            studentProfileRepository.save(profile);
+            placementRecords.onProfileMarkedPlaced(profile, null);
         }
 
         // Account status updates
