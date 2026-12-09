@@ -10,12 +10,14 @@ import {
   Clock3,
   MapPin,
   Undo2,
+  X,
 } from 'lucide-react';
 import studentService from '../services/api/studentService.js';
 import ApplicationProgress from '../components/ApplicationProgress';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EmptyState from '../components/EmptyState';
 import { toastError, toastSuccess } from '../utils/toast';
+import { eventsForStage, stageIndexForLabel } from '../utils/applicationTimeline';
 
 const STAGES = [
   { key: 'APPLIED', label: 'Applied' },
@@ -50,16 +52,6 @@ const formatDate = (value) => {
   }).format(date);
 };
 
-const stageIndexForLabel = (label) => {
-  const text = String(label || '').toLowerCase();
-  if (text.includes('appl')) return 0;
-  if (text.includes('review')) return 1;
-  if (text.includes('shortlist')) return 2;
-  if (text.includes('interview') || text.includes('round')) return 3;
-  if (text.includes('decision') || text.includes('select') || text.includes('reject')) return 4;
-  return -1;
-};
-
 const getCurrentIndex = (application, timeline) => {
   if (Number.isInteger(STATUS_INDEX[application?.status])) {
     return STATUS_INDEX[application.status];
@@ -75,8 +67,12 @@ const getCurrentIndex = (application, timeline) => {
   return completedStages.length ? Math.max(...completedStages) : 0;
 };
 
-const eventForStage = (timeline, stageIndex) =>
-  timeline.find((event) => stageIndexForLabel(event.stageLabel) === stageIndex) || null;
+const EVENT_CHIP = {
+  DONE: { text: 'Cleared', className: 'bg-emerald-50 text-emerald-700' },
+  FAILED: { text: 'Not cleared', className: 'bg-rose-50 text-rose-700' },
+  UPCOMING: { text: 'Upcoming', className: 'bg-[#EEF1FF] text-[#3563E9]' },
+  SKIPPED: { text: 'Skipped', className: 'bg-slate-100 text-slate-500' },
+};
 
 const canWithdraw = (status) =>
   !['WITHDRAWN', 'REJECTED', 'SELECTED'].includes(status);
@@ -266,9 +262,16 @@ export default function ApplicationTimelinePage() {
 
           <div className="space-y-0">
             {STAGES.map((stage, index) => {
-              const event = eventForStage(timeline, index);
-              const stageStatus = event?.status;
-              const failed = stageStatus === 'FAILED';
+              const events = eventsForStage(timeline, index);
+              const event = events[0] || null;
+              // Rounds (or any stage with its own labelled entries) list each entry on its own row.
+              const detailed = events.length > 1 ||
+                (event && String(event.stageLabel || '').trim().toLowerCase() !== stage.label.toLowerCase() && index === 3);
+              // A stage is done only when all of its entries are; one upcoming round keeps it current.
+              const stageStatus = events.length && events.every((e) => e.status === 'DONE')
+                ? 'DONE'
+                : events.find((e) => e.status !== 'DONE')?.status;
+              const failed = events.some((e) => e.status === 'FAILED');
               const completed = stageStatus === 'DONE' || (application.status === 'SELECTED' && index <= 4) ||
                 (application.status !== 'REJECTED' && application.status !== 'WITHDRAWN' && index < currentIndex);
               const current = !completed && !failed && index === currentIndex;
@@ -282,13 +285,13 @@ export default function ApplicationTimelinePage() {
                     : skipped
                       ? 'border-slate-200 bg-slate-100 text-slate-400'
                       : 'border-slate-200 bg-white text-slate-400';
-              const date = formatDate(event?.stageDate || event?.createdAt);
+              const date = detailed ? null : formatDate(event?.stageDate || event?.createdAt);
 
               return (
                 <div className="flex gap-4" key={stage.key}>
                   <div className="flex w-8 shrink-0 flex-col items-center">
                     <span className={`z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 ${markerClass}`}>
-                      {completed ? <Check className="h-4 w-4" /> : <Clock3 className="h-4 w-4" />}
+                      {failed ? <X className="h-4 w-4" /> : completed ? <Check className="h-4 w-4" /> : <Clock3 className="h-4 w-4" />}
                     </span>
                     {index < STAGES.length - 1 && (
                       <span className={`my-1 min-h-10 w-0.5 flex-1 ${completed ? 'bg-emerald-300' : 'bg-slate-200'}`} />
@@ -311,8 +314,30 @@ export default function ApplicationTimelinePage() {
                       )}
                     </div>
                     {date && <p className="mt-1 text-xs text-[#777B90]">{date}</p>}
-                    {event?.remarks && (
-                      <p className="mt-2 text-sm leading-relaxed text-[#60657B]">{event.remarks}</p>
+                    {!detailed && event?.remarks && (
+                      <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#60657B]">{event.remarks}</p>
+                    )}
+                    {detailed && (
+                      <ol className="mt-3 space-y-2">
+                        {events.map((e) => {
+                          const chip = EVENT_CHIP[e.status];
+                          const when = formatDate(e.stageDate || e.createdAt);
+                          return (
+                            <li key={e.id ?? e.stageLabel} className="rounded-xl border border-[#ECEBFA] bg-[#FBFBFE] px-3 py-2.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-semibold text-[#20243A]">{e.stageLabel}</span>
+                                {chip && (
+                                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${chip.className}`}>{chip.text}</span>
+                                )}
+                              </div>
+                              {when && <p className="mt-0.5 text-xs text-[#777B90]">{when}</p>}
+                              {e.remarks && (
+                                <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-[#60657B]">{e.remarks}</p>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ol>
                     )}
                     {!event && current && application.remarks && (
                       <p className="mt-2 text-sm leading-relaxed text-[#60657B]">{application.remarks}</p>

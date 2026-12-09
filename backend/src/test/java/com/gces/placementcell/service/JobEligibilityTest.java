@@ -53,6 +53,15 @@ class JobEligibilityTest {
     }
 
     @Test
+    @DisplayName("Minimum CGPA 0 means no cut-off: a student with no CGPA on file is still eligible")
+    void zeroCgpaIsNoCutoff() {
+        StudentProfile unknown = student();
+        unknown.setCgpa(null);
+        assertTrue(JobEligibility.isEligible(unknown, job().minCgpa(BigDecimal.ZERO).build()));
+        assertTrue(JobEligibility.isEligible(unknown, job().minCgpa(new BigDecimal("0.00")).build()));
+    }
+
+    @Test
     @DisplayName("Active backlogs block the student unless the job allows them")
     void backlogs() {
         StudentProfile withBacklog = student();

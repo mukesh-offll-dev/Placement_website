@@ -121,7 +121,7 @@ export default function JobsPage({ isAdmin = false }) {
         const role = j.jobRole || j.role || 'Job Opening';
         const location = j.location || 'Location Not Specified';
         const ctc = j.ctcText || (j.ctcValue ? `${j.ctcValue} LPA` : j.ctc || 'Not Disclosed');
-        const cgpa = j.minCgpa != null ? `${j.minCgpa}+` : j.cgpa || 'Not Specified';
+        const cgpa = j.minCgpa != null && Number(j.minCgpa) > 0 ? `${j.minCgpa}+` : j.minCgpa != null ? 'No minimum' : j.cgpa || 'Not Specified';
         const type = formatJobType(j.jobType || j.type);
         const deadline = j.applicationDeadline ? formatDate(j.applicationDeadline) : j.deadline || 'No Deadline';
 

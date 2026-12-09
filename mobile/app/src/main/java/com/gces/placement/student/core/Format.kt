@@ -127,7 +127,8 @@ object Eligibility {
     ): List<String> {
         if (profile == null) return emptyList()
         val out = mutableListOf<String>()
-        if (minCgpa != null) {
+        // 0 means "no cut-off" (the job form says so).
+        if (minCgpa != null && minCgpa > 0) {
             val cgpa = profile.cgpa
             if (cgpa == null || cgpa < minCgpa) {
                 out += "This job requires a minimum CGPA of ${trimNumber(minCgpa)}" +
@@ -149,7 +150,7 @@ object Eligibility {
 
     /** Dashboard chip. */
     fun chip(minCgpa: Double?, cgpa: Double?): String = when {
-        minCgpa == null -> "Open CGPA"
+        minCgpa == null || minCgpa <= 0 -> "Open CGPA"
         cgpa != null && cgpa >= minCgpa -> "Eligible"
         else -> "${trimNumber(minCgpa)}+ CGPA"
     }

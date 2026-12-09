@@ -49,7 +49,8 @@ public final class JobEligibility {
     }
 
     private static boolean meetsCgpa(StudentProfile student, Job job) {
-        if (job.getMinCgpa() == null) {
+        // No minimum, or 0 ("Use 0 for no cut-off" on the job form): open to everyone, CGPA on file or not.
+        if (job.getMinCgpa() == null || job.getMinCgpa().signum() <= 0) {
             return true;
         }
         return student.getCgpa() != null && student.getCgpa().compareTo(job.getMinCgpa()) >= 0;

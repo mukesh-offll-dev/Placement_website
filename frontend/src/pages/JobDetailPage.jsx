@@ -98,7 +98,7 @@ const toViewModel = (data) => {
     about: data.company?.about || null,
     website: data.company?.website || null,
     role: data.jobRole || 'Role not specified',
-    cgpa: data.minCgpa != null ? `${data.minCgpa}+` : 'No minimum',
+    cgpa: data.minCgpa != null && Number(data.minCgpa) > 0 ? `${data.minCgpa}+` : 'No minimum',
     deadlineRaw: data.applicationDeadline || null,
     deadline: formatLocalDate(data.applicationDeadline) || 'No deadline',
     location: data.location || 'Not specified',

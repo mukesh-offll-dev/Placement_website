@@ -660,7 +660,7 @@ private fun JobCard(j: JobSummary, applied: Boolean, appliedStatus: String?, cgp
                     Text(if (label == null || label == "Applied") "Applied" else "Applied · $label", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Brand.Primary)
                 }
                 !Jobs.isOpen(j.status, j.expired) -> Unit
-                cgpa != null && j.minCgpa != null -> {
+                cgpa != null && j.minCgpa != null && j.minCgpa > 0 -> {
                     // CGPA only (list items carry no department rules); the detail screen does the full check.
                     val ok = cgpa >= j.minCgpa
                     Text(if (ok) "CGPA eligible" else "Below CGPA", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (ok) Brand.Success else Brand.Warning)

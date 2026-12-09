@@ -500,10 +500,10 @@ export default function StudentDashboard() {
           <div className={`grid gap-3 w-full ${drivesGridCols}`}>
             {liveJobs.map((job, idx) => {
               const theme = MONOGRAM_THEMES[idx % MONOGRAM_THEMES.length];
-              const isEligible =
-                job.minCgpa == null || (studentCgpa != null && studentCgpa >= Number(job.minCgpa));
+              const noCutoff = job.minCgpa == null || Number(job.minCgpa) <= 0;
+              const isEligible = noCutoff || (studentCgpa != null && studentCgpa >= Number(job.minCgpa));
               const secondChip =
-                job.minCgpa == null
+                noCutoff
                   ? { label: 'Open CGPA', cls: 'bg-[#ECFDF5] text-[#047857]' }
                   : isEligible
                   ? { label: 'Eligible', cls: 'bg-[#ECFDF5] text-[#047857]' }

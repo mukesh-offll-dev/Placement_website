@@ -26,7 +26,8 @@ export function getIneligibilityReasons(profile, job) {
   const reasons = [];
 
   const minCgpa = toNumber(job.minCgpa);
-  if (minCgpa !== null) {
+  // 0 means "no cut-off" (the job form says so), so it never excludes anyone.
+  if (minCgpa !== null && minCgpa > 0) {
     const cgpa = toNumber(profile.cgpa);
     if (cgpa === null) {
       reasons.push(`This job requires a minimum CGPA of ${minCgpa} and your profile has no CGPA on file`);

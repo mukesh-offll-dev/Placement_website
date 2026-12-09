@@ -43,6 +43,10 @@ describe('getIneligibilityReasons', () => {
     );
   });
 
+  it('treats a minimum CGPA of 0 as no cut-off, even with no CGPA on file', () => {
+    assert.deepEqual(getIneligibilityReasons({ ...profile, cgpa: null }, { minCgpa: 0 }), []);
+  });
+
   it('counts a missing CGPA as not met when the job sets one', () => {
     assert.equal(getIneligibilityReasons({ ...profile, cgpa: null }, { minCgpa: 6 }).length, 1);
   });
