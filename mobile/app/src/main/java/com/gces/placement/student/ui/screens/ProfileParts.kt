@@ -3,11 +3,13 @@ package com.gces.placement.student.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -141,7 +144,11 @@ fun ItemEditorSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Color.White) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()).imePadding()) {
-            Text(if (initial == null) spec.addLabel else "Edit ${ProfileDraft.itemLabel(spec.key, initial)}", style = MaterialTheme.typography.titleLarge)
+            Text(
+                if (initial == null) spec.addLabel else "Edit ${ProfileDraft.itemLabel(spec.key, initial)}",
+                fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Brand.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(spec.title, fontSize = 13.sp, color = Brand.Muted)
             Spacer(Modifier.height(12.dp))
             spec.fields.forEach { f ->
                 ItemField(f, item, errors[f.key]) { item = it; errors = errors - f.key }
@@ -149,13 +156,13 @@ fun ItemEditorSheet(
             formError?.let { ErrorBanner(it); Spacer(Modifier.height(8.dp)) }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
-                Button(onClick = {
+                PrimaryButton("Cancel", onDismiss, Modifier.weight(1f), tone = ButtonTone.SOFT, height = 48.dp)
+                PrimaryButton(if (initial == null) "Add" else "Save", {
                     var cleaned = clean(item, spec)
                     errors = spec.validate(cleaned)
                     formError = if (errors.isEmpty()) extraValidate(cleaned) else null
                     if (errors.isEmpty() && formError == null) onSave(cleaned)
-                }, modifier = Modifier.weight(1f)) { Text(if (initial == null) "Add" else "Save") }
+                }, Modifier.weight(1f), height = 48.dp)
             }
         }
     }
@@ -185,9 +192,14 @@ fun ItemField(f: FieldSpec, item: JsonObject, error: String?, onChange: (JsonObj
         FieldType.MULTILINE -> Field(item.str(f.key), { set(it) }, label, error = error, singleLine = false, minLines = 3, maxLength = f.max)
         FieldType.DATE -> DateField(item.str(f.key), { set(it) }, label, error, enabled = !disabled)
         FieldType.SELECT -> Dropdown(label, f.options, item.str(f.key).ifEmpty { null }, { set(it) }, { ProfileDraft.enumLabel(it) }, error = error)
-        FieldType.CHECK -> Row(Modifier.fillMaxWidth().clickable { set(!item.bool(f.key)) }, verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(item.bool(f.key), { set(it) })
-            Text(f.label, style = MaterialTheme.typography.bodyMedium)
+        FieldType.CHECK -> Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
+                .toggleable(value = item.bool(f.key), role = Role.Checkbox) { set(it) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(item.bool(f.key), null, colors = CheckboxDefaults.colors(checkedColor = Brand.Primary, uncheckedColor = Brand.Faint))
+            Spacer(Modifier.width(10.dp))
+            Text(f.label, fontSize = 14.sp, color = Brand.Ink)
         }
         FieldType.TAGS -> TagsField(item.strings(f.key), { set(JsonArray(it.map { t -> JsonPrimitive(t) })) }, label, error)
         FieldType.FILE -> FileField(
@@ -247,13 +259,18 @@ fun TagsField(tags: List<String>, onChange: (List<String>) -> Unit, label: Strin
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { add(input) }),
         trailingIcon = { IconButton(onClick = { add(input) }) { Icon(Icons.Outlined.Add, "Add") } },
-        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp), colors = fieldColors(), modifier = Modifier.fillMaxWidth(),
     )
     if (tags.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             tags.forEach { t ->
-                InputChip(selected = false, onClick = { onChange(tags - t) }, label = { Text(t) },
-                    trailingIcon = { Icon(Icons.Outlined.Close, "Remove $t", Modifier.size(16.dp)) })
+                InputChip(
+                    selected = false, onClick = { onChange(tags - t) }, label = { Text(t, fontWeight = FontWeight.SemiBold) },
+                    trailingIcon = { Icon(Icons.Outlined.Close, "Remove $t", Modifier.size(16.dp)) },
+                    shape = RoundedCornerShape(50),
+                    colors = InputChipDefaults.inputChipColors(containerColor = Brand.PrimarySoft, labelColor = Brand.PrimaryDark, trailingIconColor = Brand.PrimaryDark),
+                    border = null,
+                )
             }
         }
     }
@@ -262,7 +279,13 @@ fun TagsField(tags: List<String>, onChange: (List<String>) -> Unit, label: Strin
         Spacer(Modifier.height(6.dp))
         Text("Suggestions", style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            remaining.forEach { s -> SuggestionChip(onClick = { add(s) }, label = { Text(s, fontSize = 12.sp) }) }
+            remaining.forEach { s ->
+                SuggestionChip(
+                    onClick = { add(s) }, label = { Text(s, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                    shape = RoundedCornerShape(50), border = BorderStroke(1.dp, Brand.ChipLine),
+                    colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Color.White, labelColor = Brand.Slate700),
+                )
+            }
         }
     }
 }
@@ -300,15 +323,16 @@ fun FileField(
         }
     }
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, if (error != null) Brand.Danger else Brand.Line, RoundedCornerShape(12.dp)).padding(12.dp)
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Brand.Slate50)
+            .border(1.dp, if (error != null) Brand.Danger else Brand.Line, RoundedCornerShape(16.dp)).padding(14.dp)
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Brand.Body)
-        Spacer(Modifier.height(6.dp))
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Brand.Slate700)
+        Spacer(Modifier.height(8.dp))
         if (url != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.AttachFile, null, tint = Brand.Primary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(displayName ?: Files.displayName(url), fontSize = 13.sp, color = Brand.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconTile(Icons.Outlined.Description, Brand.PrimarySoft, Brand.Primary, 36.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(displayName ?: Files.displayName(url), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Brand.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
             Row {
                 TextButton(onClick = { scope.launch { runCatching { Files.open(context, url, displayName) }.onFailure { Toasts.error(it.message ?: "Could not open the file.") } } }) { Text("View") }
@@ -318,12 +342,12 @@ fun FileField(
                 }
             }
         } else if (!readOnly) {
-            OutlinedButton(onClick = { picker.launch(mimes) }, enabled = !busy) {
-                if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Upload, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (busy) "Uploading…" else "Upload file")
-            }
-            Text("${allowed.joinToString(", ") { it.uppercase() }} · up to 10 MB", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+            PrimaryButton(
+                if (busy) "Uploading…" else "Upload file", { picker.launch(mimes) }, tone = ButtonTone.WHITE, height = 44.dp,
+                enabled = !busy, leading = Icons.Outlined.Upload, fill = false,
+                modifier = Modifier.border(1.dp, Brand.ChipLine, RoundedCornerShape(14.dp)),
+            )
+            Text("${allowed.joinToString(", ") { it.uppercase() }} · up to 10 MB", fontSize = 12.sp, color = Brand.Muted, modifier = Modifier.padding(top = 6.dp))
         } else {
             Text("No file uploaded.", style = MaterialTheme.typography.bodySmall)
         }
@@ -348,7 +372,8 @@ fun ChangePasswordDialog(registerNumber: String?, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = Color.White,
-        title = { Text("Change password") },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Change password", style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 error?.let { ErrorBanner(it); Spacer(Modifier.height(8.dp)) }
@@ -359,7 +384,7 @@ fun ChangePasswordDialog(registerNumber: String?, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(enabled = !busy, onClick = {
+            Button(enabled = !busy, shape = RoundedCornerShape(14.dp), onClick = {
                 val e = Passwords.validateNew(password, confirm, registerNumber).toMutableMap()
                 if (current.isEmpty()) e["current"] = "Current password is required"
                 else if (password.isNotEmpty() && password == current && !e.containsKey("password")) e["password"] = "Choose a password different from your current one"
@@ -379,6 +404,6 @@ fun ChangePasswordDialog(registerNumber: String?, onDismiss: () -> Unit) {
                 }
             }) { if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp) else Text("Change password") }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel", color = Brand.Slate700) } },
     )
 }

@@ -18,6 +18,7 @@ import com.gces.placement.student.R
 import com.gces.placement.student.StudentApp
 import com.gces.placement.student.core.AppEvent
 import com.gces.placement.student.core.AppEvents
+import com.gces.placement.student.core.Topics
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -96,30 +97,93 @@ object Push {
         app.prefs.pushToken = null
     }
 
-    /** Shows a notification while the app is in the foreground (FCM shows them itself in the background). */
+    const val ACTION_MARK_READ = "com.gces.placement.student.MARK_READ"
+    const val EXTRA_NOTIFICATION_ID = "notificationId"
+    private const val EXTRA_SYSTEM_ID = "systemNotificationId"
+
+    /**
+     * Shows a push as a notification (pushes are data-only, so this runs in the background too) with up to two
+     * action buttons: a shortcut that opens the right screen, and "Mark as read" which works without opening the app.
+     */
     fun show(context: Context, title: String, body: String, data: Map<String, String>) {
         if (!notificationsEnabled(context)) return
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            data.forEach { (k, v) -> putExtra(k, v) }
-        }
-        val id = data["notificationId"]?.toIntOrNull() ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
-        val pending = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(context, CHANNEL_ID)
+        val id = data[EXTRA_NOTIFICATION_ID]?.toIntOrNull() ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+        val open = openIntent(context, id, data)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(ContextCompat.getColor(context, R.color.brand))
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)
-            .setContentIntent(pending)
-            .build()
+            .setContentIntent(open)
+
+        shortcutLabel(data)?.let { label -> builder.addAction(0, label, open) }
+        val serverId = data[EXTRA_NOTIFICATION_ID]?.toLongOrNull()
+        if (serverId != null) {
+            val markRead = Intent(context, NotificationActionReceiver::class.java).apply {
+                action = ACTION_MARK_READ
+                putExtra(EXTRA_NOTIFICATION_ID, serverId)
+                putExtra(EXTRA_SYSTEM_ID, id)
+            }
+            val pending = PendingIntent.getBroadcast(context, id, markRead, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            builder.addAction(0, "Mark as read", pending)
+        }
         try {
-            NotificationManagerCompat.from(context).notify(id, n)
+            NotificationManagerCompat.from(context).notify(id, builder.build())
         } catch (e: SecurityException) {
             Log.w(TAG, "Notification permission missing")
         }
+    }
+
+    private fun openIntent(context: Context, id: Int, data: Map<String, String>): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            data.forEach { (k, v) -> putExtra(k, v) }
+        }
+        return PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** The shortcut button's label, only for notifications that lead somewhere specific. */
+    internal fun shortcutLabel(data: Map<String, String>): String? {
+        val url = data[EXTRA_ACTION_URL].orEmpty()
+        return when (data[EXTRA_TYPE]) {
+            "JOB", "PLACEMENT_DRIVE", "DEADLINE" -> if (data[EXTRA_JOB_ID] != null || url.contains("/jobs/")) "View drive" else null
+            "APPLICATION", "INTERVIEW" -> "Track application"
+            "VERIFICATION" -> "Open verification"
+            else -> null
+        }
+    }
+
+    /** Marks the notification read on the server, then removes it from the tray. */
+    internal fun markRead(context: Context, serverId: Long, systemId: Int, onDone: () -> Unit) {
+        NotificationManagerCompat.from(context).cancel(systemId)
+        val app = context.applicationContext as StudentApp
+        if (app.session.current() == null) { onDone(); return }
+        scope.launch {
+            try {
+                runCatching { app.api.markRead(serverId) }
+                    .onSuccess { Topics.emit(Topics.NOTIFICATIONS) }
+                    .onFailure { Log.w(TAG, "Mark as read failed: ${it.message}") }
+            } finally {
+                onDone()
+            }
+        }
+    }
+
+    internal fun systemId(intent: Intent) = intent.getIntExtra(EXTRA_SYSTEM_ID, 0)
+}
+
+/** Handles the "Mark as read" button of a notification without opening the app. */
+class NotificationActionReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Push.ACTION_MARK_READ) return
+        val serverId = intent.getLongExtra(Push.EXTRA_NOTIFICATION_ID, -1L).takeIf { it > 0 } ?: return
+        // Keep the receiver alive until the server call finishes (the system allows ~10 s).
+        val pending = goAsync()
+        Push.markRead(context, serverId, Push.systemId(intent)) { pending.finish() }
     }
 }
 
@@ -133,7 +197,7 @@ class StudentMessagingService : FirebaseMessagingService() {
         val title = message.notification?.title ?: message.data["title"] ?: "Placement update"
         val body = message.notification?.body ?: message.data["body"] ?: ""
         Push.show(applicationContext, title, body, message.data)
-        AppEvents.emit(AppEvent.NotificationsChanged)
-        if (message.data["type"] == "VERIFICATION") AppEvents.emit(AppEvent.VerificationChanged)
+        // Open screens reload what this notification is about (also covers a dropped live stream).
+        Topics.forPushType(message.data["type"]).forEach { Topics.emit(it) }
     }
 }

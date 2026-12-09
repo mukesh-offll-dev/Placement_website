@@ -72,7 +72,7 @@ fun ToastHost(modifier: Modifier = Modifier) {
                 ToastKind.INFO -> Triple(Brand.PrimarySoft, Brand.PrimaryDark, Icons.Outlined.Info)
             }
             Surface(
-                shape = RoundedCornerShape(12.dp), color = bg, shadowElevation = 6.dp,
+                shape = RoundedCornerShape(16.dp), color = bg, shadowElevation = 6.dp,
                 modifier = Modifier.fillMaxWidth().clickable { current = null },
             ) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -88,14 +88,18 @@ fun ToastHost(modifier: Modifier = Modifier) {
 // ------------------------------------------------------------------ layout pieces
 
 @Composable
-fun AppCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+fun AppCard(
+    modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 16.dp,
+    border: Color? = null, background: Color = Brand.Surface, radius: Dp = 22.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(radius)
     Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Brand.Surface)
-            .border(1.dp, Brand.Line, shape)
+            .background(background)
+            .then(if (border != null) Modifier.border(1.5.dp, border, shape) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
@@ -104,10 +108,13 @@ fun AppCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, paddin
 
 @Composable
 fun SectionTitle(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+    Row(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Brand.Ink, modifier = Modifier.weight(1f))
         if (action != null && onAction != null) {
-            Text(action, color = Brand.Primary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clickable(onClick = onAction).padding(4.dp))
+            Text(
+                action, color = Brand.Primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onAction).padding(horizontal = 6.dp, vertical = 8.dp),
+            )
         }
     }
 }
@@ -115,25 +122,26 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier, action: String? =
 @Composable
 fun Pill(text: String, fg: Color, bg: Color, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(12.dp)); Spacer(Modifier.width(4.dp)) }
-        Text(text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
 @Composable
 fun InfoChip(text: String, icon: ImageVector? = null, highlight: Boolean = false) {
-    Pill(text, if (highlight) Brand.Warning else Brand.Body, if (highlight) Brand.WarningSoft else Brand.Slate100, icon = icon)
+    Tag(text, if (highlight) Brand.Warning else Brand.Slate700, if (highlight) Brand.WarningSoft else Brand.Slate100, icon = icon)
 }
 
 fun applicationColors(status: String?): Pair<Color, Color> = when (status) {
     "SELECTED" -> Brand.Success to Brand.SuccessSoft
     "REJECTED" -> Brand.Danger to Brand.DangerSoft
     "WITHDRAWN" -> Brand.Muted to Brand.Slate100
-    "INTERVIEW" -> Color(0xFF7C3AED) to Color(0xFFF5F3FF)
-    "SHORTLISTED" -> Brand.Warning to Brand.WarningSoft
+    "INTERVIEW" -> Brand.Violet to Brand.VioletSoft
+    "SHORTLISTED" -> Brand.Primary to Brand.PrimarySoft
+    "UNDER_REVIEW" -> Brand.WarningDeep to Brand.WarningSoft
     else -> Brand.Primary to Brand.PrimarySoft
 }
 
@@ -154,22 +162,42 @@ fun JobStatusPill(label: String) {
     Pill(label, fg, bg)
 }
 
-/** Company logo (public URL) with the monogram fallback the web uses. */
+/** Soft tile colours for company monograms (background, letters), picked by name so a company keeps its colour. */
+private val LOGO_TINTS = listOf(
+    Color(0xFFE0F2F1) to Color(0xFF0F766E),
+    Color(0xFFE0EAFF) to Color(0xFF1D4ED8),
+    Color(0xFFFFF1E0) to Color(0xFFC2410C),
+    Color(0xFFEDE9FE) to Color(0xFF6D28D9),
+    Color(0xFFFCE7F3) to Color(0xFFBE185D),
+    Color(0xFFECFDF5) to Color(0xFF047857),
+)
+
+fun logoTint(name: String?, logoColor: String? = null): Pair<Color, Color> {
+    parseHexColor(logoColor)?.let { val c = Color(it); return c.copy(alpha = 0.14f).compositeOverWhite() to c }
+    val key = (name ?: "").trim().lowercase()
+    return LOGO_TINTS[Math.floorMod(key.hashCode(), LOGO_TINTS.size)]
+}
+
+private fun Color.compositeOverWhite(): Color = Color(
+    red = red * alpha + (1 - alpha), green = green * alpha + (1 - alpha), blue = blue * alpha + (1 - alpha),
+)
+
+/** Company logo (public URL) with a tinted monogram tile as the fallback. */
 @Composable
-fun CompanyLogo(name: String?, logoUrl: String?, logoColor: String?, size: Dp = 44.dp) {
-    val bg = parseHexColor(logoColor)?.let { Color(it) } ?: Brand.PrimarySoft
-    val fg = if (parseHexColor(logoColor) != null) Color.White else Brand.Primary
-    val shape = RoundedCornerShape(12.dp)
+fun CompanyLogo(name: String?, logoUrl: String?, logoColor: String?, size: Dp = 48.dp, onDark: Boolean = false) {
+    val (tintBg, tintFg) = logoTint(name, logoColor)
+    val bg = if (onDark) Color.White else tintBg
+    val shape = RoundedCornerShape(size * 0.31f)
     val mono: @Composable () -> Unit = {
         Box(Modifier.size(size).clip(shape).background(bg), contentAlignment = Alignment.Center) {
-            Text(Jobs.monogram(name), color = fg, fontWeight = FontWeight.Bold, fontSize = (size.value / 3).sp)
+            Text(Jobs.monogram(name), color = tintFg, fontWeight = FontWeight.ExtraBold, fontSize = (size.value / 3.1).sp)
         }
     }
     if (logoUrl.isNullOrBlank()) { mono(); return }
     val url = StudentApp.instance.api.client.url(logoUrl)
     SubcomposeAsyncImage(
         model = url, contentDescription = name, contentScale = ContentScale.Fit,
-        modifier = Modifier.size(size).clip(shape).background(Color.White).border(1.dp, Brand.Line, shape),
+        modifier = Modifier.size(size).clip(shape).background(Color.White).border(1.dp, Brand.Divider, shape).padding(4.dp),
         loading = { mono() }, error = { mono() },
     )
 }
@@ -206,7 +234,7 @@ fun MessageState(
     secondary: String? = null, onSecondary: (() -> Unit)? = null, error: Boolean = false,
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(56.dp).clip(CircleShape).background(if (error) Brand.DangerSoft else Brand.PrimarySoft), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(60.dp).clip(RoundedCornerShape(20.dp)).background(if (error) Brand.DangerSoft else Brand.PrimaryTint), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = if (error) Brand.Danger else Brand.Primary)
         }
         Spacer(Modifier.height(12.dp))
@@ -217,7 +245,7 @@ fun MessageState(
         }
         if (action != null && onAction != null) {
             Spacer(Modifier.height(16.dp))
-            Button(onClick = onAction) { Text(action) }
+            PrimaryButton(action, onClick = onAction, height = 48.dp, fill = false)
         }
         if (secondary != null && onSecondary != null) {
             TextButton(onClick = onSecondary) { Text(secondary) }
@@ -228,7 +256,7 @@ fun MessageState(
 @Composable
 fun ErrorBanner(text: String, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Brand.DangerSoft).padding(12.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brand.DangerSoft).padding(14.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(Icons.Outlined.ErrorOutline, null, tint = Brand.Danger, modifier = Modifier.size(18.dp))
@@ -239,12 +267,12 @@ fun ErrorBanner(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun Banner(title: String, message: String?, fg: Color, bg: Color, icon: ImageVector, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(bg).padding(14.dp)) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(bg).padding(14.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(title, color = fg, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 if (!message.isNullOrBlank()) Text(message, color = fg.copy(alpha = 0.85f), fontSize = 13.sp)
             }
         }
@@ -267,16 +295,30 @@ fun ConfirmDialog(
             Button(
                 onClick = onConfirm, enabled = !busy,
                 colors = if (destructive) ButtonDefaults.buttonColors(containerColor = Brand.Danger) else ButtonDefaults.buttonColors(),
+                shape = RoundedCornerShape(14.dp),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp) else Text(confirm)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel", color = Brand.Slate700) } },
         containerColor = Color.White,
+        shape = RoundedCornerShape(24.dp),
     )
 }
 
 // ------------------------------------------------------------------ inputs
+
+@Composable
+fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Brand.Primary,
+    unfocusedBorderColor = Brand.Line,
+    focusedContainerColor = Color(0xFFF8FAFF),
+    unfocusedContainerColor = Color.White,
+    disabledContainerColor = Brand.Slate50,
+    focusedLabelColor = Brand.Primary,
+    unfocusedLabelColor = Brand.Slate700,
+    focusedLeadingIconColor = Brand.Primary,
+)
 
 @Composable
 fun Field(
@@ -305,7 +347,8 @@ fun Field(
         leadingIcon = leading?.let { { Icon(it, null, tint = Brand.Muted) } },
         trailingIcon = trailing,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, capitalization = capitalization),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = fieldColors(),
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -325,7 +368,8 @@ fun PasswordField(value: String, onValueChange: (String) -> Unit, label: String,
                 Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (visible) "Hide password" else "Show password")
             }
         },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = fieldColors(),
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -354,7 +398,8 @@ fun <T> Dropdown(label: String, options: List<T>, selected: T?, onSelect: (T) ->
             label = { Text(label) }, isError = error != null,
             supportingText = error?.let { { Text(it, color = Brand.Danger) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = fieldColors(),
             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Color.White) {
@@ -403,10 +448,10 @@ fun ApplicationProgress(status: String?, showLabels: Boolean = true) {
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier, accent: Color = Brand.Primary, onClick: (() -> Unit)? = null) {
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, Brand.Line, RoundedCornerShape(14.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(12.dp),
+        modifier.clip(RoundedCornerShape(18.dp)).background(Color.White)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(14.dp),
     ) {
-        Text(value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = accent)
+        Text(value, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = accent)
         Text(label, fontSize = 12.sp, color = Brand.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -414,7 +459,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, accent
 @Composable
 fun KeyValueRow(label: String, value: String?) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(label, fontSize = 13.sp, color = Brand.Muted, modifier = Modifier.weight(0.42f))
-        Text(value?.takeIf { it.isNotBlank() } ?: "Not provided", fontSize = 13.sp, color = Brand.Ink, fontWeight = FontWeight.Medium, modifier = Modifier.weight(0.58f))
+        Text(label, fontSize = 13.sp, color = Brand.Body, modifier = Modifier.weight(0.42f))
+        Text(value?.takeIf { it.isNotBlank() } ?: "Not provided", fontSize = 13.sp, color = Brand.Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.58f))
     }
 }

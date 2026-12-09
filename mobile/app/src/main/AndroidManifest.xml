@@ -39,6 +39,10 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".push.NotificationActionReceiver"
+            android:exported="false" />
+
         <service
             android:name=".push.StudentMessagingService"
             android:exported="false">

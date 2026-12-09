@@ -36,9 +36,10 @@ import com.gces.placement.student.StudentApp
 import com.gces.placement.student.core.AppEvent
 import com.gces.placement.student.core.AppEvents
 import com.gces.placement.student.core.SessionGuard
-import com.gces.placement.student.core.firstName
-import com.gces.placement.student.core.greeting
-import com.gces.placement.student.ui.components.Avatar
+import com.gces.placement.student.ui.components.SquareIconButton
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.gces.placement.student.ui.screens.*
 import com.gces.placement.student.ui.theme.Brand
 import kotlinx.coroutines.delay
@@ -98,6 +99,9 @@ class ShellState {
     var unread by mutableLongStateOf(0L)
     var draftStatus by mutableStateOf<String?>(null)
 
+    /** Signs out (the profile screen's "Sign out"). Set by MainShell. */
+    var logout: () -> Unit = {}
+
     suspend fun refreshUnread() {
         // Keep the last count on error (the web does the same).
         runCatching { StudentApp.instance.api.unreadCount() }.onSuccess { unread = it }
@@ -130,9 +134,7 @@ private fun tabFor(route: String?): String? = when {
     else -> null
 }
 
-private val TITLES = mapOf(
-    "home" to "Home", "jobs" to "Job Drives", "applications" to "My Applications", "notifications" to "Notifications",
-)
+
 
 fun NavHostController.goTab(route: String) {
     navigate(route) {
@@ -164,17 +166,18 @@ fun MainShell(pendingLink: MutableStateFlow<PendingLink?>, onLogout: () -> Unit)
     val app = StudentApp.instance
     val nav = rememberNavController()
     val shell = remember { ShellState() }
-    val scope = rememberCoroutineScope()
-    val drawer = rememberDrawerState(DrawerValue.Closed)
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val session by app.session.session.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     // Live updates while the app is in the foreground: unread badge every 30 s and on every push / change,
     // verification badge on change, and the server's session stream (instant sign-out when revoked).
     LaunchedEffect(Unit) {
+        var resumedBefore = false
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Back from the background: anything may have changed while the stream was closed.
+            if (resumedBefore) com.gces.placement.student.core.Topics.emit(com.gces.placement.student.core.Topics.ALL)
+            resumedBefore = true
             val guard = SessionGuard(app.api, this)
             guard.start()
             launch { guard.recheck() }
@@ -203,148 +206,119 @@ fun MainShell(pendingLink: MutableStateFlow<PendingLink?>, onLogout: () -> Unit)
         nav.openLink(target)
     }
 
-    val go: (String) -> Unit = { r -> scope.launch { drawer.close() }; nav.goTab(r) }
+    shell.logout = onLogout
 
     CompositionLocalProvider(LocalShell provides shell) {
-        ModalNavigationDrawer(
-            drawerState = drawer,
-            gesturesEnabled = drawer.isOpen,
-            drawerContent = {
-                ModalDrawerSheet(drawerContainerColor = Color.White) {
-                    Column(Modifier.padding(20.dp)) {
-                        Avatar(session?.user?.fullName, null, 48.dp)
-                        Spacer(Modifier.height(10.dp))
-                        Text(session?.user?.fullName ?: "Student", style = MaterialTheme.typography.titleMedium)
-                        Text(session?.user?.email.orEmpty(), style = MaterialTheme.typography.bodySmall)
-                    }
-                    HorizontalDivider(color = Brand.Line)
-                    Spacer(Modifier.height(8.dp))
-                    DrawerItem("Home", Icons.Outlined.Home, tabFor(route) == Routes.HOME) { go(Routes.HOME) }
-                    DrawerItem("Job Drives", Icons.Outlined.Work, tabFor(route) == Routes.JOBS) { go(Routes.JOBS) }
-                    DrawerItem("My Applications", Icons.Outlined.Assignment, tabFor(route) == "applications") { go(Routes.applications()) }
-                    DrawerItem("Alerts", Icons.Outlined.Notifications, route == Routes.ALERTS,
-                        badge = shell.unread.takeIf { it > 0 }?.let { if (it > 99) "99+" else "$it" }) { go(Routes.ALERTS) }
-                    DrawerItem("My Profile", Icons.Outlined.Person, route == Routes.PROFILE) { go(Routes.PROFILE) }
-                    DrawerItem("Verification", Icons.Outlined.VerifiedUser, route?.startsWith("verification") == true,
-                        badge = when (shell.draftStatus) { "PENDING" -> "Pending"; "REJECTED" -> "Action"; else -> null }) { go(Routes.verification()) }
-                    Spacer(Modifier.weight(1f))
-                    HorizontalDivider(color = Brand.Line)
-                    DrawerItem("Logout", Icons.AutoMirrored.Outlined.Logout, false, danger = true) {
-                        scope.launch { drawer.close() }
-                        onLogout()
-                    }
-                    Spacer(Modifier.height(12.dp))
+        Scaffold(
+            containerColor = Brand.Background,
+            // Every screen draws its own header (see the design); the shell only adds the bottom navigation,
+            // hidden on detail screens that carry their own bottom action bar.
+            contentWindowInsets = WindowInsets.statusBars,
+            bottomBar = {
+                val t = tabFor(route)
+                val detail = route == Routes.JOB || route == Routes.APPLICATION || route == Routes.ADD_PROJECT
+                if (!detail) BottomNav(current = t, unread = shell.unread) { tab ->
+                    nav.goTab(if (tab == "applications") Routes.applications() else tab)
                 }
             },
-        ) {
-            Scaffold(
-                containerColor = Brand.Background,
-                topBar = {
-                    val t = tabFor(route)
-                    val isTabRoot = route == Routes.HOME || route == Routes.JOBS || route?.startsWith("applications") == true || route == Routes.ALERTS
-                    if (isTabRoot && t != null) {
-                        ShellHeader(
-                            name = session?.user?.fullName,
-                            title = TITLES[route?.substringBefore('?')] ?: "",
-                            unread = shell.unread,
-                            onAvatar = { nav.goTab(Routes.PROFILE) },
-                            onBell = { nav.goTab(Routes.ALERTS) },
-                            onMenu = { scope.launch { drawer.open() } },
-                        )
-                    }
-                },
-                bottomBar = {
-                    val t = tabFor(route)
-                    NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-                        TABS.forEach { tab ->
-                            val selected = t == tab.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { nav.goTab(if (tab.route == "applications") Routes.applications() else tab.route) },
-                                icon = {
-                                    BadgedBox(badge = { if (tab.route == Routes.ALERTS && shell.unread > 0) Badge(containerColor = Brand.Danger) }) {
-                                        Icon(if (selected) tab.selectedIcon else tab.icon, tab.label)
-                                    }
-                                },
-                                label = { Text(tab.label, fontSize = 11.sp) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Brand.Primary, selectedTextColor = Brand.Primary,
-                                    indicatorColor = Brand.PrimarySoft, unselectedIconColor = Brand.Muted, unselectedTextColor = Brand.Muted,
-                                ),
-                            )
-                        }
-                    }
-                },
-            ) { padding ->
-                NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(padding)) {
-                    composable(Routes.HOME) { DashboardScreen(nav) }
-                    composable(Routes.JOBS) { JobsScreen(nav) }
-                    composable(Routes.JOB, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
-                        JobDetailScreen(nav, it.arguments?.getLong("id") ?: 0L)
-                    }
-                    composable(Routes.APPLICATIONS, arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = "IN_PROGRESS" })) {
-                        ApplicationsScreen(nav, it.arguments?.getString("tab") ?: "IN_PROGRESS")
-                    }
-                    composable(Routes.APPLICATION, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
-                        TimelineScreen(nav, it.arguments?.getLong("id") ?: 0L)
-                    }
-                    composable(Routes.ALERTS) { NotificationsScreen(nav) }
-                    composable(Routes.PROFILE) { ProfileScreen(nav) }
-                    composable(Routes.ADD_PROJECT) { AddProjectScreen(nav) }
-                    composable(Routes.VERIFICATION, arguments = listOf(navArgument("id") { type = NavType.StringType; nullable = true; defaultValue = null })) {
-                        VerificationScreen(nav, it.arguments?.getString("id")?.toLongOrNull())
-                    }
+        ) { padding ->
+            // Screens with a navy header (profile, job detail) continue it under the status bar, with white icons.
+            val navyTop = route == Routes.PROFILE || route == Routes.JOB
+            val view = androidx.compose.ui.platform.LocalView.current
+            if (!view.isInEditMode) SideEffect {
+                (view.context as? android.app.Activity)?.window?.let {
+                    androidx.core.view.WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !navyTop
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(padding.calculateTopPadding()).background(if (navyTop) Brand.Navy else Brand.Background))
+            NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(padding)) {
+                composable(Routes.HOME) { DashboardScreen(nav) }
+                composable(Routes.JOBS) { JobsScreen(nav) }
+                composable(Routes.JOB, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                    JobDetailScreen(nav, it.arguments?.getLong("id") ?: 0L)
+                }
+                composable(Routes.APPLICATIONS, arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = "IN_PROGRESS" })) {
+                    ApplicationsScreen(nav, it.arguments?.getString("tab") ?: "IN_PROGRESS")
+                }
+                composable(Routes.APPLICATION, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                    TimelineScreen(nav, it.arguments?.getLong("id") ?: 0L)
+                }
+                composable(Routes.ALERTS) { NotificationsScreen(nav) }
+                composable(Routes.PROFILE) { ProfileScreen(nav) }
+                composable(Routes.ADD_PROJECT) { AddProjectScreen(nav) }
+                composable(Routes.VERIFICATION, arguments = listOf(navArgument("id") { type = NavType.StringType; nullable = true; defaultValue = null })) {
+                    VerificationScreen(nav, it.arguments?.getString("id")?.toLongOrNull())
                 }
             }
         }
     }
 }
 
+/** Bottom navigation: the selected tab's icon sits in a soft blue pill. */
 @Composable
-private fun DrawerItem(label: String, icon: ImageVector, selected: Boolean, badge: String? = null, danger: Boolean = false, onClick: () -> Unit) {
-    NavigationDrawerItem(
-        label = { Text(label, color = if (danger) Brand.Danger else Color.Unspecified) },
-        icon = { Icon(icon, null, tint = if (danger) Brand.Danger else if (selected) Brand.Primary else Brand.Body) },
-        selected = selected,
-        onClick = onClick,
-        badge = badge?.let { { Text(it, color = Brand.Danger, fontWeight = FontWeight.SemiBold, fontSize = 12.sp) } },
-        colors = NavigationDrawerItemDefaults.colors(selectedContainerColor = Brand.PrimarySoft, unselectedContainerColor = Color.Transparent),
-        modifier = Modifier.padding(horizontal = 12.dp),
-    )
-}
-
-@Composable
-private fun ShellHeader(name: String?, title: String, unread: Long, onAvatar: () -> Unit, onBell: () -> Unit, onMenu: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(Brand.Background).statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Avatar(name, null, 40.dp, onClick = onAvatar)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(greeting(), fontSize = 12.sp, color = Brand.Muted)
-            Text(firstName(name), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Brand.Ink)
+private fun BottomNav(current: String?, unread: Long, onSelect: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Color.White)) {
+        HorizontalDivider(color = Color(0xFFE5E9F2), thickness = 1.dp)
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 6.dp, vertical = 8.dp),
+        ) {
+            TABS.forEach { tab ->
+                val selected = current == tab.route
+                val badge = tab.route == Routes.ALERTS && unread > 0
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(tab.route) }
+                        .semantics(mergeDescendants = true) {
+                            this.selected = selected
+                            if (badge) stateDescription = "$unread unread"
+                        }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.width(52.dp).height(30.dp).clip(RoundedCornerShape(15.dp))
+                            .background(if (selected) Brand.PrimaryTint else Color.Transparent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(if (selected) tab.selectedIcon else tab.icon, null, tint = if (selected) Brand.Primary else Brand.Muted, modifier = Modifier.size(22.dp))
+                        if (badge) {
+                            Box(
+                                Modifier.align(Alignment.TopCenter).offset(x = 9.dp, y = 2.dp)
+                                    .clip(RoundedCornerShape(50)).background(Color.White).padding(1.5.dp)
+                                    .clip(RoundedCornerShape(50)).background(Brand.Danger)
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(if (unread > 99) "99+" else "$unread", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, lineHeight = 12.sp)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        tab.label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (selected) Brand.Primary else Brand.Muted,
+                    )
+                }
+            }
         }
-        Box {
-            IconButton(onClick = onBell) { Icon(Icons.Outlined.Notifications, if (unread > 0) "Notifications, $unread unread" else "Notifications", tint = Brand.Ink) }
-            if (unread > 0) Box(Modifier.padding(top = 10.dp, end = 10.dp).size(9.dp).clip(CircleShape).background(Brand.Danger).align(Alignment.TopEnd))
-        }
-        IconButton(onClick = onMenu) { Icon(Icons.Outlined.Menu, "Menu", tint = Brand.Ink) }
     }
 }
 
-/** Top bar for inner screens (job detail, timeline, profile, ...). */
+/** Top bar for inner screens (job detail, timeline, add project, ...): square back button and a title. */
 @Composable
 fun InnerTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
-        // No statusBarsPadding: without a shell header the Scaffold content padding already includes the status bar.
-        Modifier.fillMaxWidth().background(Brand.Background).padding(horizontal = 4.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().background(Brand.Background).padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Brand.Ink) }
-        } else Spacer(Modifier.width(12.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            SquareIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Brand.Ink, modifier = Modifier.weight(1f), maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         actions()
     }
 }

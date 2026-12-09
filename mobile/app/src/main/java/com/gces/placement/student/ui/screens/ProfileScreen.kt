@@ -12,12 +12,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -40,7 +45,7 @@ import com.gces.placement.student.core.ProfileDraft.withList
 import com.gces.placement.student.data.ApiException
 import com.gces.placement.student.data.DraftResponse
 import com.gces.placement.student.data.StudentProfile
-import com.gces.placement.student.ui.InnerTopBar
+import com.gces.placement.student.ui.LocalShell
 import com.gces.placement.student.ui.Routes
 import com.gces.placement.student.ui.components.*
 import com.gces.placement.student.ui.theme.Brand
@@ -173,23 +178,24 @@ class ProfileViewModel : ViewModel() {
     }
 }
 
-private data class SectionRow(val key: String, val title: String, val subtitle: String, val icon: ImageVector)
+private data class SectionRow(val key: String, val title: String, val subtitle: String, val icon: ImageVector, val short: String)
 
 private val SECTIONS = listOf(
-    SectionRow("PERSONAL", "Personal & Contact Details", "Name, contact details and profile links.", Icons.Outlined.Person),
-    SectionRow("ACADEMIC", "Academic Overview", "CGPA, backlogs and semester are verified by your faculty advisor.", Icons.Outlined.School),
-    SectionRow("SKILLS", "Technical Skills", "Languages, frameworks and tools you know.", Icons.Outlined.Code),
-    SectionRow("PROJECTS", "Projects Showcase", "What you have built.", Icons.Outlined.Lightbulb),
-    SectionRow("EXPERIENCE", "Internships & Experience", "Internships and work experience.", Icons.Outlined.BusinessCenter),
-    SectionRow("CERTIFICATIONS", "Certifications", "Courses and certificates.", Icons.Outlined.WorkspacePremium),
-    SectionRow("ACHIEVEMENTS", "Achievements", "Awards, hackathons and recognitions.", Icons.Outlined.EmojiEvents),
-    SectionRow("RESUME", "Resume", "PDF up to 10 MB. Recruiters see the resume once approved.", Icons.Outlined.Description),
+    SectionRow("PERSONAL", "Personal & Contact Details", "Name, contact details and profile links.", Icons.Outlined.Person, "Personal & contact"),
+    SectionRow("ACADEMIC", "Academic Overview", "CGPA, backlogs and semester are verified by your faculty advisor.", Icons.Outlined.School, "Academic details"),
+    SectionRow("SKILLS", "Technical Skills", "Languages, frameworks and tools you know.", Icons.Outlined.Code, "Skills"),
+    SectionRow("PROJECTS", "Projects Showcase", "What you have built.", Icons.Outlined.Lightbulb, "Projects"),
+    SectionRow("EXPERIENCE", "Internships & Experience", "Internships and work experience.", Icons.Outlined.BusinessCenter, "Internships & experience"),
+    SectionRow("CERTIFICATIONS", "Certifications", "Courses and certificates.", Icons.Outlined.WorkspacePremium, "Certifications"),
+    SectionRow("ACHIEVEMENTS", "Achievements", "Awards, hackathons and recognitions.", Icons.Outlined.EmojiEvents, "Achievements"),
+    SectionRow("RESUME", "Resume", "PDF up to 10 MB. Recruiters see the resume once approved.", Icons.Outlined.Description, "Resume"),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(nav: NavHostController) {
     val vm: ProfileViewModel = viewModel()
+    val shell = LocalShell.current
     val scope = rememberCoroutineScope()
     var openSection by remember { mutableStateOf<String?>(null) }
     var settings by remember { mutableStateOf(false) }
@@ -197,6 +203,7 @@ fun ProfileScreen(nav: NavHostController) {
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmWithdraw by remember { mutableStateOf(false) }
     var changePassword by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf(false) }
     var leaveTarget by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
 
@@ -210,39 +217,54 @@ fun ProfileScreen(nav: NavHostController) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        InnerTopBar("My Profile", onBack = null) {
-            IconButton(onClick = { settings = true }) { Icon(Icons.Outlined.Settings, "Profile settings") }
-        }
         when {
-            vm.loading -> LoadingBox("Loading your profile…")
-            vm.loadError != null && vm.draft == null -> MessageState("Failed to Load Profile", vm.loadError, icon = Icons.Outlined.ErrorOutline, error = true,
-                action = "Try Again", onAction = { vm.load() })
+            vm.loading -> { ScreenTitle("My profile"); LoadingBox("Loading your profile…") }
+            vm.loadError != null && vm.draft == null -> {
+                ScreenTitle("My profile")
+                MessageState("Failed to Load Profile", vm.loadError, icon = Icons.Outlined.ErrorOutline, error = true,
+                    action = "Try Again", onAction = { vm.load() })
+                AccountGroup(
+                    Modifier.padding(horizontal = 20.dp), status = shell.draftStatus,
+                    onVerification = { nav.navigate(Routes.verification()) },
+                    onChangePassword = { changePassword = true }, onSignOut = { confirmSignOut = true },
+                )
+            }
             else -> PullToRefreshBox(isRefreshing = refreshing, onRefresh = {
                 if (vm.hasUnsaved) { vm.refreshProfile(); return@PullToRefreshBox }
                 scope.launch { refreshing = true; vm.load(); kotlinx.coroutines.delay(400); refreshing = false }
             }) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                    ProfileHeader(vm)
-                    Spacer(Modifier.height(12.dp))
-                    StatusBanner(vm, onSubmit = { submitting = true }, onWithdraw = { confirmWithdraw = true })
-                    Spacer(Modifier.height(12.dp))
-                    PlacementCard(vm)
-                    Spacer(Modifier.height(12.dp))
-                    if (vm.viewOfficial) {
-                        Banner("Viewing your verified profile", "This is what recruiters see.", Brand.PrimaryDark, Brand.PrimarySoft, Icons.Outlined.Visibility) {
-                            TextButton(onClick = { vm.viewOfficial = false }) { Text("Back to my draft") }
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    ProfileHero(vm, onSettings = { settings = true })
+                    SummaryCard(vm, Modifier.overlapUp(44.dp).padding(horizontal = 20.dp))
+                    Column(Modifier.padding(horizontal = 20.dp)) {
+                        Spacer(Modifier.height(14.dp))
+                        StatusBanner(
+                            vm, onSubmit = { submitting = true }, onWithdraw = { confirmWithdraw = true },
+                            onOpenVerification = { nav.navigate(Routes.verification()) },
+                        )
+                        if (vm.viewOfficial) {
+                            Spacer(Modifier.height(14.dp))
+                            NoticeCard(
+                                "Viewing your verified profile", "This is what recruiters see. Tap to go back to your draft.", Icons.Outlined.Visibility,
+                                bg = Brand.PrimaryWash, line = Brand.PrimaryBorder, tileBg = Brand.PrimaryTint, fg = Brand.Primary, text = Brand.PrimaryDark,
+                                onClick = { vm.viewOfficial = false },
+                            )
                         }
-                        Spacer(Modifier.height(12.dp))
+                        PlacementCard(vm)
+                        SectionLabel("Profile sections")
+                        ListGroup {
+                            SECTIONS.forEachIndexed { i, s ->
+                                SectionListRow(s, vm, first = i == 0) { openSection = s.key }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        AccountGroup(
+                            status = vm.draft?.status ?: shell.draftStatus,
+                            onVerification = { nav.navigate(Routes.verification()) },
+                            onChangePassword = { changePassword = true }, onSignOut = { confirmSignOut = true },
+                        )
+                        Spacer(Modifier.height(24.dp))
                     }
-                    SECTIONS.forEach { s ->
-                        SectionRowCard(s, vm) { openSection = s.key }
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = { nav.navigate(Routes.verification()) }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Outlined.VerifiedUser, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Profile verification & history")
-                    }
-                    Spacer(Modifier.height(24.dp))
                 }
             }
         }
@@ -255,7 +277,7 @@ fun ProfileScreen(nav: NavHostController) {
     if (settings) {
         ModalBottomSheet(onDismissRequest = { settings = false }, containerColor = Color.White) {
             Column(Modifier.padding(bottom = 24.dp)) {
-                Text("Profile settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
+                Text("Profile settings", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Brand.Ink, modifier = Modifier.padding(horizontal = 20.dp))
                 Spacer(Modifier.height(8.dp))
                 val d = vm.draft
                 SettingsItem(if (vm.viewOfficial) "Back to my draft" else "View verified version", Icons.Outlined.Visibility) {
@@ -295,6 +317,16 @@ fun ProfileScreen(nav: NavHostController) {
             onConfirm = { vm.withdraw().invokeOnCompletion { confirmWithdraw = false } },
         )
     }
+    if (confirmSignOut) {
+        ConfirmDialog(
+            title = "Sign out?",
+            message = if (vm.hasUnsaved) "You have unsaved changes in your profile draft. They will be lost if you sign out now."
+            else "You will need your register number and password to sign in again.",
+            confirm = "Sign out",
+            onDismiss = { confirmSignOut = false },
+            onConfirm = { confirmSignOut = false; shell.logout() },
+        )
+    }
     if (changePassword) ChangePasswordDialog(vm.profile?.rollNo) { changePassword = false }
     if (leaveTarget) {
         ConfirmDialog(
@@ -305,153 +337,267 @@ fun ProfileScreen(nav: NavHostController) {
     }
 }
 
-@Composable
-private fun SettingsItem(label: String, icon: ImageVector, danger: Boolean = false, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = if (danger) Brand.Danger else Brand.Body)
-        Spacer(Modifier.width(14.dp))
-        Text(label, color = if (danger) Brand.Danger else Brand.Ink, fontSize = 15.sp)
-    }
+/** Pulls the element up by [by] (it draws over the one above and takes that much less room), like a negative top margin. */
+private fun Modifier.overlapUp(by: androidx.compose.ui.unit.Dp): Modifier = layout { m, c ->
+    val p = m.measure(c)
+    val shift = by.roundToPx()
+    layout(p.width, (p.height - shift).coerceAtLeast(0)) { p.place(0, -shift) }
 }
 
 @Composable
-private fun ProfileHeader(vm: ProfileViewModel) {
+private fun SettingsItem(label: String, icon: ImageVector, danger: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (danger) Brand.Danger else Brand.Body, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = if (danger) Brand.Danger else Brand.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Navy header: title + settings, gold avatar (or photo), name, programme line and register number. */
+@Composable
+private fun ProfileHero(vm: ProfileViewModel, onSettings: () -> Unit) {
     val p = vm.profile
     val personal = vm.shown.obj("personal")
     val academic = vm.shown.obj("academic")
-    AppCard {
+    val name = personal.str("fullName").ifEmpty { p?.fullName ?: "Student" }
+    NavyHero(
+        shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp), ringSize = 200.dp,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 64.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("My profile", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
+            SquareIconButton(Icons.Outlined.Settings, "Profile settings", onSettings, bg = Color.White.copy(alpha = 0.12f), tint = Color.White)
+        }
+        Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(personal.str("fullName").ifEmpty { p?.fullName }, personal.str("avatarUrl").ifEmpty { p?.avatarUrl }, 64.dp)
-            Spacer(Modifier.width(14.dp))
+            GoldAvatar(name, personal.str("avatarUrl").ifEmpty { p?.avatarUrl })
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(personal.str("fullName").ifEmpty { p?.fullName ?: "Student" }, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(name, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 27.sp)
                 val batch = p?.batch?.replace("-", "–")
-                Text(
-                    listOfNotNull(p?.degree ?: p?.department, academic.str("semester").ifEmpty { null }?.let { "Sem ${it.substringBefore('.')}" }, batch?.let { "Batch $it" }).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                p?.rollNo?.let { Text("Reg. no. $it", style = MaterialTheme.typography.bodySmall) }
+                val line = listOfNotNull(
+                    p?.degree ?: p?.department,
+                    academic.str("semester").ifEmpty { null }?.let { "Sem ${it.substringBefore('.')}" },
+                    batch?.let { "Batch $it" },
+                ).joinToString(" · ")
+                if (line.isNotEmpty()) Text(line, fontSize = 13.sp, color = Brand.NavyText, modifier = Modifier.padding(top = 2.dp))
+                p?.rollNo?.let { Text("Reg. no. $it", fontSize = 13.sp, color = Brand.NavyText, modifier = Modifier.padding(top = 2.dp)) }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MiniStat("CGPA", academic.str("cgpa").ifEmpty { p?.cgpa?.let { trimNumber(it) } ?: "—" }, Modifier.weight(1f))
-            MiniStat("Backlogs", academic.str("activeBacklogs").ifEmpty { p?.activeBacklogs?.toString() ?: "0" }.substringBefore('.'), Modifier.weight(1f))
-            MiniStat("Complete", "${p?.profileCompletionPercent ?: 0}%", Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun GoldAvatar(name: String?, url: String?) {
+    val mod = Modifier.size(72.dp).clip(CircleShape).border(3.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+    val initial: @Composable () -> Unit = {
+        Box(mod.background(Brand.Gold), contentAlignment = Alignment.Center) {
+            Text((name?.trim()?.firstOrNull() ?: 'S').uppercase(), color = Brand.OnGold, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp)
+        }
+    }
+    if (url.isNullOrBlank()) { initial(); return }
+    coil.compose.SubcomposeAsyncImage(
+        model = StudentApp.instance.api.client.url(url), contentDescription = name,
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        modifier = mod, loading = { initial() }, error = { initial() },
+    )
+}
+
+/** White card overlapping the header: CGPA, active backlogs and profile completion. */
+@Composable
+private fun SummaryCard(vm: ProfileViewModel, modifier: Modifier = Modifier) {
+    val p = vm.profile
+    val academic = vm.shown.obj("academic")
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier.fillMaxWidth()
+            .shadow(12.dp, shape, ambientColor = Brand.Navy.copy(alpha = 0.18f), spotColor = Brand.Navy.copy(alpha = 0.18f))
+            .clip(shape).background(Color.White).padding(vertical = 16.dp, horizontal = 8.dp)
+            .height(IntrinsicSize.Min),
+    ) {
+        SummaryStat("CGPA", academic.str("cgpa").ifEmpty { p?.cgpa?.let { trimNumber(it) } ?: "—" }, Brand.Ink, Modifier.weight(1f))
+        VerticalDivider(color = Brand.Divider, thickness = 1.dp)
+        SummaryStat("Backlogs", academic.str("activeBacklogs").ifEmpty { p?.activeBacklogs?.toString() ?: "0" }.substringBefore('.'), Brand.Ink, Modifier.weight(1f))
+        VerticalDivider(color = Brand.Divider, thickness = 1.dp)
+        SummaryStat("Complete", "${p?.profileCompletionPercent ?: 0}%", Brand.Primary, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun SummaryStat(label: String, value: String, color: Color, modifier: Modifier) {
+    Column(modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = color, maxLines = 1)
+        Text(label, fontSize = 12.sp, color = Brand.Body)
+    }
+}
+
+/** A notice card with optional action buttons underneath (Save / Submit / Withdraw). */
+@Composable
+private fun StatusNotice(
+    title: String, message: String?, icon: ImageVector,
+    bg: Color, line: Color, tileBg: Color, fg: Color, text: Color,
+    onClick: (() -> Unit)?, actions: (@Composable RowScope.() -> Unit)? = null,
+) {
+    Column {
+        NoticeCard(title, message, icon, bg = bg, line = line, tileBg = tileBg, fg = fg, text = text, onClick = onClick)
+        if (actions != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), content = actions)
         }
     }
 }
 
 @Composable
-private fun MiniStat(label: String, value: String, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Brand.Slate100).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Brand.Ink)
-        Text(label, fontSize = 11.sp, color = Brand.Muted)
-    }
-}
-
-@Composable
-private fun StatusBanner(vm: ProfileViewModel, onSubmit: () -> Unit, onWithdraw: () -> Unit) {
+private fun StatusBanner(vm: ProfileViewModel, onSubmit: () -> Unit, onWithdraw: () -> Unit, onOpenVerification: () -> Unit) {
     val d = vm.draft ?: return
     val scope = rememberCoroutineScope()
     if (d.lifecycleStatus != null && d.lifecycleStatus != "ACTIVE") {
-        Banner("Account ${d.lifecycleStatus.lowercase()}", "Your profile is read-only. Contact the placement cell if this is a mistake.",
-            Brand.Muted, Brand.Slate100, Icons.Outlined.Lock)
+        StatusNotice(
+            "Account ${d.lifecycleStatus.lowercase()}", "Your profile is read-only. Contact the placement cell if this is a mistake.", Icons.Outlined.Lock,
+            Brand.WarningWash, Brand.WarningLine, Brand.WarningTile, Brand.WarningDeep, Brand.WarningText, onClick = null,
+        )
         return
     }
     when (ProfileDraft.bannerState(d.status, d.profileVerificationStatus, vm.hasUnsaved, vm.changed)) {
-        "PENDING" -> Banner("Editing locked while under review", "Withdraw the request to make more changes", Brand.Warning, Brand.WarningSoft, Icons.Outlined.HourglassTop) {
-            TextButton(onClick = onWithdraw, enabled = vm.busy == null) { Text("Withdraw") }
+        "PENDING" -> StatusNotice(
+            "Editing locked while under review", "Withdraw the request to make more changes", Icons.Outlined.Lock,
+            Brand.WarningWash, Brand.WarningLine, Brand.WarningTile, Brand.WarningDeep, Brand.WarningText, onClick = onOpenVerification,
+        ) {
+            PrimaryButton("Withdraw request", onWithdraw, Modifier.weight(1f), tone = ButtonTone.WARNING_OUTLINE, height = 44.dp, enabled = vm.busy == null)
         }
-        "REJECTED" -> Banner("Changes requested by advisor", d.reviewComment ?: "Review the comments in each section, edit and resubmit.", Brand.Danger, Brand.DangerSoft, Icons.Outlined.Feedback) {
-            TextButton(onClick = onSubmit, enabled = vm.busy == null) { Text("Submit for review") }
+        "REJECTED" -> StatusNotice(
+            "Changes requested by advisor", d.reviewComment ?: "Review the comments in each section, edit and resubmit.", Icons.Outlined.Feedback,
+            Brand.DangerSoft, Brand.DangerLine, Brand.DangerLine.copy(alpha = 0.6f), Brand.Danger, Brand.Danger, onClick = onOpenVerification,
+        ) {
+            PrimaryButton("Submit for review", onSubmit, Modifier.weight(1f), height = 44.dp, enabled = vm.busy == null)
         }
-        "CHANGES" -> Banner(
+        "CHANGES" -> StatusNotice(
             if (vm.hasUnsaved) "Unsaved draft changes" else "Draft ready to submit",
             Dates.formatDateTime(d.updatedAt)?.let { "Updated: $it" } ?: "Changed: ${vm.changed.joinToString(", ") { ProfileDraft.sectionLabel(it) }}",
-            Brand.PrimaryDark, Brand.PrimarySoft, Icons.Outlined.EditNote,
+            Icons.Outlined.EditNote,
+            Brand.PrimaryWash, Brand.PrimaryBorder, Brand.PrimaryTint, Brand.Primary, Brand.PrimaryDark, onClick = null,
         ) {
-            if (vm.hasUnsaved) TextButton(onClick = { scope.launch { vm.save() } }, enabled = vm.busy == null) {
-                if (vm.busy == "save") CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) else Text("Save draft")
-            }
-            Button(onClick = onSubmit, enabled = vm.busy == null && vm.editable) { Text("Submit for review") }
+            if (vm.hasUnsaved) PrimaryButton(
+                "Save draft", { scope.launch { vm.save() } }, Modifier.weight(1f), tone = ButtonTone.SOFT, height = 44.dp,
+                enabled = vm.busy == null, busy = vm.busy == "save",
+            )
+            PrimaryButton("Submit for review", onSubmit, Modifier.weight(1f), height = 44.dp, enabled = vm.busy == null && vm.editable)
         }
-        "VERIFIED" -> Banner("Profile verified", "Approved by your faculty advisor.", Brand.Success, Brand.SuccessSoft, Icons.Outlined.Verified)
-        else -> Banner("Not submitted for verification", "Fill in your details, then submit them for your advisor's review.", Brand.Muted, Brand.Slate100, Icons.Outlined.Info)
+        "VERIFIED" -> StatusNotice(
+            "Profile verified", "Approved by your faculty advisor.", Icons.Outlined.Verified,
+            Brand.SuccessSoft, Brand.SuccessLine, Brand.SuccessLine.copy(alpha = 0.6f), Brand.Success, Brand.SuccessText, onClick = onOpenVerification,
+        )
+        else -> StatusNotice(
+            "Not submitted for verification", "Fill in your details, then submit them for your advisor's review.", Icons.Outlined.Info,
+            Color.White, Brand.Line, Brand.Slate100, Brand.Body, Brand.Muted, onClick = onOpenVerification,
+        )
     }
 }
 
 @Composable
 private fun PlacementCard(vm: ProfileViewModel) {
     val p = vm.profile ?: return
+    Spacer(Modifier.height(14.dp))
     AppCard {
-        if (p.placementStatus == "PLACED") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.EmojiEvents, null, tint = Brand.Success)
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("Placed at ${p.placedCompany?.name ?: "—"}", style = MaterialTheme.typography.titleSmall)
-                    Text(listOfNotNull(Ctc.format(p.placedCtc), Dates.format(p.placedOn)).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Not placed yet", style = MaterialTheme.typography.titleSmall)
-                    Text(if (p.isOpenToOpportunities == true) "Open to active campus drives" else "Not seeking opportunities right now", style = MaterialTheme.typography.bodySmall)
+        val placed = p.placementStatus == "PLACED"
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (placed) IconTile(Icons.Outlined.WorkspacePremium, Brand.SuccessSoft, Brand.Success, 42.dp)
+            else IconTile(Icons.Outlined.Work, Brand.PrimarySoft, Brand.Primary, 42.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                if (placed) {
+                    Text("Placed at ${p.placedCompany?.name ?: "—"}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Brand.SuccessDeep)
+                    val sub = listOfNotNull(Ctc.format(p.placedCtc), Dates.format(p.placedOn)).joinToString(" · ")
+                    if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = Brand.Body)
+                } else {
+                    Text("Not placed yet", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Brand.Ink)
+                    Text(if (p.isOpenToOpportunities == true) "Open to active campus drives" else "Not seeking opportunities right now", fontSize = 13.sp, color = Brand.Body)
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(color = Brand.Divider, thickness = 1.dp)
         val open = p.isOpenToOpportunities == true
         Row(
-            Modifier.fillMaxWidth().toggleable(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(
                 value = open, enabled = vm.busy == null, role = androidx.compose.ui.semantics.Role.Switch,
                 onValueChange = { vm.setOpen(it) },
-            ),
+            ).padding(top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Open to opportunities", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Switch(checked = open, enabled = vm.busy == null, onCheckedChange = null)
+            Text("Open to opportunities", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Brand.Ink, modifier = Modifier.weight(1f))
+            Switch(
+                checked = open, enabled = vm.busy == null, onCheckedChange = null,
+                colors = SwitchDefaults.colors(checkedTrackColor = Brand.Primary, uncheckedTrackColor = Brand.Track, uncheckedBorderColor = Brand.Track, uncheckedThumbColor = Color.White),
+            )
+        }
+    }
+}
+
+/** One row of the "Profile sections" list: title, status / count on the right, the advisor's comment underneath. */
+@Composable
+private fun SectionListRow(s: SectionRow, vm: ProfileViewModel, first: Boolean, onOpen: () -> Unit) {
+    val d = vm.draft
+    val field = ProfileDraft.SECTION_FIELDS.getValue(s.key)
+    val count = when (s.key) { "PERSONAL", "ACADEMIC", "RESUME" -> null; else -> vm.shown.list(field).size }
+    val sectionChanged = s.key in vm.changed || (d != null && ProfileDraft.sectionDiffers(s.key, vm.working, d.data))
+    val comment = d?.sectionComments?.get(s.key)
+    Column {
+        if (!first) HorizontalDivider(color = Brand.Divider, thickness = 1.dp)
+        Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(s.short, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Brand.Ink, modifier = Modifier.weight(1f))
+                when {
+                    d?.status == "PENDING" && s.key in d.changedSections -> Pill("In review", Brand.WarningDeep, Brand.WarningSoft)
+                    sectionChanged && !vm.viewOfficial -> Pill("Changed", Brand.Primary, Brand.PrimarySoft)
+                    s.key == "RESUME" -> when {
+                        vm.shown.obj("resume").str("resumeUrl").isNotEmpty() -> StatusWord("Uploaded", Brand.Success)
+                        vm.editable -> StatusWord("Add", Brand.Primary)
+                        else -> StatusWord("View", Brand.Muted)
+                    }
+                    count != null && count > 0 -> Text("$count", fontSize = 13.sp, color = Brand.Body)
+                    count == 0 -> if (vm.editable) StatusWord("Add", Brand.Primary) else StatusWord("View", Brand.Muted)
+                    d?.profileVerificationStatus == "VERIFIED" && !sectionChanged -> StatusWord("Verified", Brand.Success)
+                    else -> StatusWord(if (vm.editable) "Edit" else "View", Brand.Muted)
+                }
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Brand.Faint, modifier = Modifier.size(20.dp))
+            }
+            if (!comment.isNullOrBlank()) {
+                Text("Advisor: $comment", fontSize = 12.sp, color = Brand.Danger, modifier = Modifier.padding(bottom = 4.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun SectionRowCard(s: SectionRow, vm: ProfileViewModel, onOpen: () -> Unit) {
-    val d = vm.draft
-    val field = ProfileDraft.SECTION_FIELDS.getValue(s.key)
-    val count = when (s.key) { "PERSONAL", "ACADEMIC", "RESUME" -> null; else -> vm.shown.list(field).size }
-    val sectionChanged = s.key in vm.changed || (d != null && ProfileDraft.sectionDiffers(s.key, vm.working, d.data))
-    val badge: Pair<String, Pair<Color, Color>> = when {
-        d?.status == "PENDING" && s.key in d.changedSections -> "In review" to (Brand.Warning to Brand.WarningSoft)
-        sectionChanged && !vm.viewOfficial -> "Changed" to (Brand.Primary to Brand.PrimarySoft)
-        s.key == "RESUME" -> (if (vm.shown.obj("resume").str("resumeUrl").isNotEmpty()) "Uploaded" else if (vm.editable) "Add" else "View") to (Brand.Body to Brand.Slate100)
-        count != null && count > 0 -> "$count" to (Brand.Body to Brand.Slate100)
-        count == 0 -> (if (vm.editable) "Add" else "View") to (Brand.Body to Brand.Slate100)
-        d?.profileVerificationStatus == "VERIFIED" && !sectionChanged -> "Verified" to (Brand.Success to Brand.SuccessSoft)
-        else -> (if (vm.editable) "Edit" else "View") to (Brand.Body to Brand.Slate100)
-    }
-    val comment = d?.sectionComments?.get(s.key)
-    AppCard(onClick = onOpen, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brand.PrimarySoft), contentAlignment = Alignment.Center) {
-                Icon(s.icon, null, tint = Brand.Primary, modifier = Modifier.size(20.dp))
+private fun StatusWord(text: String, color: Color) {
+    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color)
+}
+
+/** Account rows at the bottom: verification, change password, sign out. */
+@Composable
+private fun AccountGroup(
+    modifier: Modifier = Modifier, status: String?,
+    onVerification: () -> Unit, onChangePassword: () -> Unit, onSignOut: () -> Unit,
+) {
+    ListGroup(modifier) {
+        ListRow("Profile verification", onVerification, first = true, leading = Icons.Outlined.VerifiedUser, trailing = {
+            when (status) {
+                "PENDING" -> StatusWord("Pending", Brand.WarningDeep)
+                "REJECTED" -> StatusWord("Returned", Brand.Danger)
+                "DRAFT" -> StatusWord("Draft", Brand.Primary)
+                else -> Unit
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(s.title, style = MaterialTheme.typography.titleSmall)
-                Text(s.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Pill(badge.first, badge.second.first, badge.second.second)
-            Icon(Icons.Outlined.ChevronRight, null, tint = Brand.Muted)
-        }
-        if (!comment.isNullOrBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text("Advisor: $comment", fontSize = 12.sp, color = Brand.Danger)
-        }
+        })
+        ListRow("Change password", onChangePassword, leading = Icons.Outlined.Password)
+        ListRow("Sign out", onSignOut, titleColor = Brand.Danger, bold = true, leading = Icons.AutoMirrored.Outlined.Logout, chevron = false)
     }
 }
+
 
 // ------------------------------------------------------------------ section sheets
 
@@ -469,16 +615,25 @@ private fun SectionSheet(key: String, vm: ProfileViewModel, nav: NavHostControll
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Color.White) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()).imePadding()) {
             val row = SECTIONS.first { it.key == key }
-            Text(row.title, style = MaterialTheme.typography.titleLarge)
-            Text(row.subtitle, style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(row.icon, Brand.PrimarySoft, Brand.Primary, 44.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(row.title, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Brand.Ink)
+                    Text(row.subtitle, fontSize = 13.sp, color = Brand.Muted)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
             if (!comment.isNullOrBlank()) {
-                Banner("Advisor's comment", comment, Brand.Danger, Brand.DangerSoft, Icons.Outlined.Feedback)
-                Spacer(Modifier.height(10.dp))
+                NoticeCard(
+                    "Advisor's comment", comment, Icons.Outlined.Feedback,
+                    bg = Brand.DangerSoft, line = Brand.DangerLine, tileBg = Brand.DangerLine.copy(alpha = 0.6f), fg = Brand.Danger, text = Brand.Danger,
+                )
+                Spacer(Modifier.height(12.dp))
             }
             if (!editable && !vm.viewOfficial && vm.draft?.status == "PENDING") {
-                Text("Editing is locked while your request is under review.", style = MaterialTheme.typography.bodySmall, color = Brand.Warning)
-                Spacer(Modifier.height(8.dp))
+                NoticeCard("Editing is locked while your request is under review.", null, Icons.Outlined.Lock)
+                Spacer(Modifier.height(12.dp))
             }
             when (key) {
                 "PERSONAL" -> PersonalSection(vm, data, editable, onEdit = { personalEdit = true })
@@ -488,7 +643,7 @@ private fun SectionSheet(key: String, vm: ProfileViewModel, nav: NavHostControll
                     KeyValueRow("Semester", a.str("semester").substringBefore('.').ifEmpty { null })
                     KeyValueRow("Total backlogs", a.str("totalBacklogs").substringBefore('.').ifEmpty { null })
                     KeyValueRow("Active backlogs", a.str("activeBacklogs").substringBefore('.').ifEmpty { null })
-                    if (editable) Button(onClick = { academicEdit = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Edit academic details") }
+                    if (editable) PrimaryButton("Edit academic details", { academicEdit = true }, Modifier.padding(top = 12.dp), height = 48.dp, leading = Icons.Outlined.Edit)
                 }
                 "SKILLS" -> SkillsSection(vm, data, editable)
                 "PROJECTS" -> {
@@ -502,9 +657,11 @@ private fun SectionSheet(key: String, vm: ProfileViewModel, nav: NavHostControll
                         LinkRow(p, listOf("liveUrl" to "Live", "repoUrl" to "Code", "mediaUrl" to "Media"))
                     }
                     if (editable) {
-                        OutlinedButton(onClick = { onDismiss(); nav.navigate(Routes.ADD_PROJECT) }, enabled = !vm.hasUnsaved, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (vm.hasUnsaved) "Full form (save your draft first)" else "Open full project form")
-                        }
+                        Spacer(Modifier.height(10.dp))
+                        PrimaryButton(
+                            if (vm.hasUnsaved) "Full form (save your draft first)" else "Open full project form",
+                            { onDismiss(); nav.navigate(Routes.ADD_PROJECT) }, tone = ButtonTone.SOFT, height = 48.dp, enabled = !vm.hasUnsaved,
+                        )
                     }
                 }
                 "EXPERIENCE" -> ListSection(EXPERIENCE_SPEC, vm, data, editable, onEdit = { editing = EXPERIENCE_SPEC to it }) { x ->
@@ -544,9 +701,7 @@ private fun SectionSheet(key: String, vm: ProfileViewModel, nav: NavHostControll
             if (editable && vm.hasUnsaved) {
                 Spacer(Modifier.height(16.dp))
                 val scope = rememberCoroutineScope()
-                Button(onClick = { scope.launch { if (vm.save()) onDismiss() } }, enabled = vm.busy == null, modifier = Modifier.fillMaxWidth()) {
-                    if (vm.busy == "save") CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp) else Text("Save draft")
-                }
+                PrimaryButton("Save draft", { scope.launch { if (vm.save()) onDismiss() } }, enabled = vm.busy == null, busy = vm.busy == "save")
             }
         }
     }
@@ -606,20 +761,18 @@ private fun ListSection(
         return
     }
     items.forEachIndexed { i, item ->
-        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Brand.Line, RoundedCornerShape(12.dp)).padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(18.dp)).background(Brand.Slate50).border(1.dp, Brand.Divider, RoundedCornerShape(18.dp)).padding(14.dp)) {
             render(item)
             if (editable) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { onEdit(i) }) { Text("Edit") }
+                TextButton(onClick = { onEdit(i) }, modifier = Modifier.heightIn(min = 44.dp)) { Text("Edit", fontWeight = FontWeight.Bold) }
                 TextButton(onClick = {
                     vm.working = vm.working.withList(field, items.filterIndexed { j, _ -> j != i })
                     Toasts.info("\"${ProfileDraft.itemLabel(spec.key, item)}\" removed from your draft. Save the draft to keep this change.")
-                }, colors = ButtonDefaults.textButtonColors(contentColor = Brand.Danger)) { Text("Remove") }
+                }, colors = ButtonDefaults.textButtonColors(contentColor = Brand.Danger), modifier = Modifier.heightIn(min = 44.dp)) { Text("Remove", fontWeight = FontWeight.Bold) }
             }
         }
     }
-    if (editable) OutlinedButton(onClick = { onEdit(null) }, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(spec.addLabel)
-    }
+    if (editable) PrimaryButton(spec.addLabel, { onEdit(null) }, tone = ButtonTone.SOFT, height = 48.dp, leading = Icons.Outlined.Add)
 }
 
 @Composable
@@ -645,14 +798,14 @@ private fun PersonalSection(vm: ProfileViewModel, data: JsonObject, editable: Bo
     if (editable) {
         Field(about, { about = it }, "About", singleLine = false, minLines = 3, maxLength = 2000,
             error = if (about.length > 2000) "About cannot exceed 2000 characters." else null)
-        OutlinedButton(onClick = {
+        PrimaryButton("Update draft", {
             vm.setSection("personal", vm.working.obj("personal").with("about", JsonPrimitive(about)))
             Toasts.info("About updated in your draft. Save the draft to keep this change.")
-        }, enabled = about != p.str("about")) { Text("Update draft") }
+        }, tone = ButtonTone.SOFT, height = 44.dp, fill = false, enabled = about != p.str("about"))
     } else {
         Text(p.str("about").ifEmpty { "Not provided" }, style = MaterialTheme.typography.bodyMedium)
     }
-    if (editable) Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("Edit personal details") }
+    if (editable) PrimaryButton("Edit personal details", onEdit, Modifier.padding(top = 12.dp), height = 48.dp, leading = Icons.Outlined.Edit)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -678,7 +831,7 @@ private fun SkillsSection(vm: ProfileViewModel, data: JsonObject, editable: Bool
         Field(name, { name = it; error = null }, "Skill name", error = error, maxLength = 60)
         Dropdown("Proficiency", ProfileDraft.PROFICIENCIES, level, { level = it }, { ProfileDraft.enumLabel(it) })
         Spacer(Modifier.height(8.dp))
-        Button(onClick = {
+        PrimaryButton("Add skill", {
             val n = name.trim()
             error = when {
                 n.isEmpty() -> "Skill name is required."
@@ -686,10 +839,10 @@ private fun SkillsSection(vm: ProfileViewModel, data: JsonObject, editable: Bool
                 skills.size >= ProfileDraft.MAX_ITEMS -> "You can add at most ${ProfileDraft.MAX_ITEMS} skills."
                 else -> null
             }
-            if (error != null) return@Button
+            if (error != null) return@PrimaryButton
             vm.working = vm.working.withList("skills", skills + ProfileDraft.obj("id" to null, "skillName" to n, "proficiency" to level))
             name = ""
-        }, modifier = Modifier.fillMaxWidth()) { Text("Add skill") }
+        }, height = 48.dp, leading = Icons.Outlined.Add)
     }
 }
 
@@ -702,7 +855,7 @@ private fun PersonalDetailsSheet(vm: ProfileViewModel, onDismiss: () -> Unit) {
     val prof = vm.profile
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()).imePadding()) {
-            Text("Personal details", style = MaterialTheme.typography.titleLarge)
+            Text("Personal details", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Brand.Ink)
             Spacer(Modifier.height(12.dp))
             fun set(k: String, v: String) { p = p.with(k, JsonPrimitive(v)); errors = errors - k }
             Field(p.str("fullName"), { set("fullName", it) }, "Full name *", error = errors["fullName"], maxLength = 120)
@@ -720,12 +873,12 @@ private fun PersonalDetailsSheet(vm: ProfileViewModel, onDismiss: () -> Unit) {
             KeyValueRow("Degree", prof?.degree)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
-                Button(onClick = {
+                PrimaryButton("Cancel", onDismiss, Modifier.weight(1f), tone = ButtonTone.SOFT, height = 48.dp)
+                PrimaryButton("Update draft", {
                     errors = ProfileDraft.validatePersonal(p)
-                    if (errors.isNotEmpty()) return@Button
+                    if (errors.isNotEmpty()) return@PrimaryButton
                     vm.setSection("personal", p); onDismiss()
-                }, modifier = Modifier.weight(1f)) { Text("Update draft") }
+                }, Modifier.weight(1f), height = 48.dp)
             }
         }
     }
@@ -742,7 +895,7 @@ private fun AcademicSheet(vm: ProfileViewModel, onDismiss: () -> Unit) {
     var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()).imePadding()) {
-            Text("Academic details", style = MaterialTheme.typography.titleLarge)
+            Text("Academic details", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Brand.Ink)
             Text("Your faculty advisor verifies these against your records.", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
             Field(cgpa, { cgpa = it; errors = errors - "cgpa" }, "CGPA", error = errors["cgpa"], keyboardType = KeyboardType.Decimal, maxLength = 5)
@@ -753,17 +906,17 @@ private fun AcademicSheet(vm: ProfileViewModel, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
-                Button(onClick = {
+                PrimaryButton("Cancel", onDismiss, Modifier.weight(1f), tone = ButtonTone.SOFT, height = 48.dp)
+                PrimaryButton("Update draft", {
                     val num = { s: String -> s.trim().takeIf { it.isNotEmpty() }?.let { v -> v.toDoubleOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(v) } ?: JsonNull }
                     val int = { s: String? -> s?.trim()?.takeIf { it.isNotEmpty() }?.toIntOrNull()?.let { JsonPrimitive(it) } ?: JsonNull }
                     val a = start.with("cgpa", num(cgpa)).with("semester", int(semester)).with("totalBacklogs", int(total)).with("activeBacklogs", int(active))
                     val forCheck = start.with("cgpa", JsonPrimitive(cgpa.trim())).with("semester", JsonPrimitive(semester ?: ""))
                         .with("totalBacklogs", JsonPrimitive(total)).with("activeBacklogs", JsonPrimitive(active))
                     errors = ProfileDraft.validateAcademic(forCheck)
-                    if (errors.isNotEmpty()) return@Button
+                    if (errors.isNotEmpty()) return@PrimaryButton
                     vm.setSection("academic", a); onDismiss()
-                }, modifier = Modifier.weight(1f)) { Text("Update draft") }
+                }, Modifier.weight(1f), height = 48.dp)
             }
         }
     }
@@ -780,7 +933,8 @@ private fun SubmitDialog(vm: ProfileViewModel, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = { if (vm.busy == null) onDismiss() },
         containerColor = Color.White,
-        title = { Text("Submit for verification") },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Submit for verification", style = MaterialTheme.typography.titleMedium) },
         text = {
             Column {
                 Text("Your faculty advisor will review these sections: ${sections.joinToString(", ") { ProfileDraft.sectionLabel(it) }}.", style = MaterialTheme.typography.bodyMedium)
@@ -793,7 +947,7 @@ private fun SubmitDialog(vm: ProfileViewModel, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(onClick = { vm.submit(note) { onDismiss() } }, enabled = vm.busy == null) {
+            Button(onClick = { vm.submit(note) { onDismiss() } }, enabled = vm.busy == null, shape = RoundedCornerShape(14.dp)) {
                 if (vm.busy != null) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp) else Text("Submit")
             }
         },

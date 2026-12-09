@@ -143,18 +143,21 @@ public class PushNotificationService {
 
     private HttpRequest request(String accessToken, String token, String title, String body, Map<String, String> data)
             throws Exception {
-        Map<String, Object> notification = new LinkedHashMap<>();
-        notification.put("title", title);
-        notification.put("body", body);
+        // Data-only message: the app always builds the notification itself (even in the background), so it can
+        // add action buttons ("Mark as read", "View drive", ...). High priority still wakes a closed app.
+        Map<String, String> payload = new LinkedHashMap<>();
+        if (data != null) {
+            payload.putAll(data);
+        }
+        payload.put("title", title == null ? "" : title);
+        payload.put("body", body == null ? "" : body);
 
         Map<String, Object> android = new LinkedHashMap<>();
         android.put("priority", "HIGH");
-        android.put("notification", Map.of("channel_id", CHANNEL_ID));
 
         Map<String, Object> message = new LinkedHashMap<>();
         message.put("token", token);
-        message.put("notification", notification);
-        message.put("data", data == null ? Map.of() : data);
+        message.put("data", payload);
         message.put("android", android);
 
         return HttpRequest.newBuilder(URI.create("https://fcm.googleapis.com/v1/projects/" + projectId + "/messages:send"))
