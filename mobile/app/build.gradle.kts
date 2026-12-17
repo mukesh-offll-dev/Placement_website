@@ -19,7 +19,8 @@ val localProps = Properties().apply {
 }
 // API base URLs (must end in /api). Override in local.properties: api.debug=..., api.release=...
 val debugApi = localProps.getProperty("api.debug") ?: "http://10.0.2.2:8080/api"
-val releaseApi = localProps.getProperty("api.release") ?: "https://placement-cell-api-bj9i.onrender.com/api"
+// CI can override the release values with APP_API_URL / APP_WEB_HOST (the production build points at the college server).
+val releaseApi = System.getenv("APP_API_URL") ?: localProps.getProperty("api.release") ?: "https://placement-cell-api-bj9i.onrender.com/api"
 // Release signing: CI passes RELEASE_* environment variables; locally they come from local.properties
 // (release.storeFile, release.storePassword, release.keyAlias, release.keyPassword).
 fun releaseSetting(key: String): String? =
@@ -29,7 +30,9 @@ val releaseStoreFile = releaseSetting("storeFile")
 val appVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 3
 val appVersionName = System.getenv("APP_VERSION_NAME") ?: "1.1.1"
 // The web app host, used for "share job" links and the password-reset link.
-val webHost = localProps.getProperty("web.host") ?: "placement-cell-sandbox.vercel.app"
+val webHost = System.getenv("APP_WEB_HOST") ?: localProps.getProperty("web.host") ?: "placement-cell-sandbox.vercel.app"
+// Release tag family the in-app updater follows: mobile-b (sandbox) or mobile-prod-b (production).
+val updateTagPrefix = System.getenv("APP_UPDATE_TAG_PREFIX") ?: "mobile-b"
 
 android {
     namespace = "com.gces.placement.student"
@@ -42,6 +45,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         buildConfigField("String", "WEB_HOST", "\"$webHost\"")
+        buildConfigField("String", "UPDATE_TAG_PREFIX", "\"$updateTagPrefix\"")
         buildConfigField("boolean", "FIREBASE_CONFIGURED", hasFirebaseConfig.toString())
         manifestPlaceholders["webHost"] = webHost
     }

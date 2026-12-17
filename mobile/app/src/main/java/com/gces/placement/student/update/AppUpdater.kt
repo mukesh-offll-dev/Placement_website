@@ -36,12 +36,13 @@ data class UpdateInfo(
 /**
  * In-app updates without the Play Store. Every push that changes `mobile/` makes the
  * "Mobile app release" GitHub Action build a signed APK and publish it as a release tagged
- * `mobile-b<versionCode>`. The app reads the public releases list, and when a release carries a
+ * `<prefix><versionCode>` (mobile-b for sandbox, mobile-prod-b for production builds). The app reads the public releases list, and when a release carries a
  * higher versionCode than the installed one it offers to download and install it.
  */
 object AppUpdater {
     const val REPO = "mukesh-offll-dev/Placement_website"
-    const val TAG_PREFIX = "mobile-b"
+    /** mobile-b for sandbox builds, mobile-prod-b for production builds (set at build time). */
+    val TAG_PREFIX: String = BuildConfig.UPDATE_TAG_PREFIX
     private const val RELEASES_URL = "https://api.github.com/repos/$REPO/releases?per_page=20"
 
     /** The newest build found by the last check, or null when the app is up to date. */
