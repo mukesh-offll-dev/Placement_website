@@ -57,8 +57,24 @@ object AppUpdater {
         .build()
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Debug builds are signed with a different key, so a release APK could not install over them. */
-    val enabled: Boolean get() = !BuildConfig.DEBUG
+    /**
+     * Only sideloaded release builds update themselves. Debug builds are signed with another key, and the
+     * Google Play build gets its updates from Play (Play policy forbids self-updating).
+     */
+    val enabled: Boolean get() = BuildConfig.SELF_UPDATE && !BuildConfig.DEBUG
+
+    /** Opens the app's Play Store page (Play build: "Check for updates"). */
+    fun openStore(context: Context) {
+        val pkg = context.packageName
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(market)
+        } catch (e: Exception) {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
 
     /**
      * Picks the newest app build in a GitHub releases list (JSON array) that is newer than

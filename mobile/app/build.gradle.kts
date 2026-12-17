@@ -64,9 +64,12 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "API_BASE_URL", "\"$debugApi\"")
+            buildConfigField("boolean", "SELF_UPDATE", "false")
         }
         release {
             buildConfigField("String", "API_BASE_URL", "\"$releaseApi\"")
+            // Sideloaded builds update themselves from GitHub Releases (see update/AppUpdater.kt).
+            buildConfigField("boolean", "SELF_UPDATE", "true")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -76,6 +79,13 @@ android {
                 // No release key configured yet: sign with the debug key so the APK still installs for testing.
                 signingConfigs.getByName("debug")
             }
+        }
+        // Google Play build (./gradlew bundlePlay): same as release, but Play delivers the updates, so the
+        // GitHub self-updater is off and src/play/AndroidManifest.xml removes REQUEST_INSTALL_PACKAGES.
+        create("play") {
+            initWith(getByName("release"))
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            matchingFallbacks += listOf("release")
         }
     }
 

@@ -612,7 +612,11 @@ private fun AppUpdateRow() {
         if (available != null) { AppUpdater.dialogOpen.value = true; return@ListRow }
         if (checking) return@ListRow
         if (!AppUpdater.enabled) {
-            android.widget.Toast.makeText(context, "Updates are checked in release builds only.", android.widget.Toast.LENGTH_SHORT).show()
+            if (com.gces.placement.student.BuildConfig.DEBUG) {
+                android.widget.Toast.makeText(context, "Updates are checked in release builds only.", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                AppUpdater.openStore(context) // Google Play build: Play delivers updates
+            }
             return@ListRow
         }
         checking = true
