@@ -1,0 +1,105 @@
+name: Mobile app release (Google Play)
+
+# Pushes to the production branch that change mobile/ build the PRODUCTION app for Google Play:
+# an .aab (bundlePlay) that talks to the college server. Play delivers the updates, so this build has
+# no GitHub self-updater. (The sandbox APK is built from main by mobile-release.yml.)
+#
+# Repository VARIABLES (Settings > Secrets and variables > Actions > Variables):
+#   PROD_API_URL   e.g. https://placement.gces.edu.in/api   (must end in /api)
+#   PROD_WEB_HOST  e.g. placement.gces.edu.in               (no scheme)
+# Repository SECRETS: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS (the upload key),
+#   GOOGLE_SERVICES_JSON_BASE64, and optionally PLAY_SERVICE_ACCOUNT_JSON to upload to Play automatically.
+#
+# The FIRST release must be uploaded by hand in Play Console (download the .aab from this run's artifacts).
+# After that, with PLAY_SERVICE_ACCOUNT_JSON set, every build lands in the Internal testing track as a draft.
+on:
+  push:
+    branches: [production]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-release-prod.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-release-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      APP_API_URL: ${{ vars.PROD_API_URL }}
+      APP_WEB_HOST: ${{ vars.PROD_WEB_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check settings and number this build
+        run: |
+          if [ -z "$APP_API_URL" ] || [ -z "$APP_WEB_HOST" ]; then
+            echo "::error::Set the PROD_API_URL and PROD_WEB_HOST repository variables (see the top of this file)."
+            exit 1
+          fi
+          case "$APP_API_URL" in https://*/api) ;; *) echo "::error::PROD_API_URL must be https://.../api (Play requires HTTPS)"; exit 1;; esac
+          # Play needs a higher versionCode for every upload; 2000+ keeps it above the sideloaded sandbox builds.
+          echo "APP_VERSION_CODE=$((2000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=2.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore signing key and Firebase config
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing."; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          if [ -n "$GOOGLE_SERVICES_B64" ]; then echo "$GOOGLE_SERVICES_B64" | base64 -d > app/google-services.json; fi
+
+      - name: Test and build the Play bundle
+        env:
+          RELEASE_STOREFILE: ${{ runner.temp }}/release.jks
+          RELEASE_STOREPASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_KEYALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RELEASE_KEYPASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testReleaseUnitTest bundlePlay
+          mkdir -p "$RUNNER_TEMP/out"
+          cp app/build/outputs/bundle/play/app-play.aab "$RUNNER_TEMP/out/gces-placement-$APP_VERSION_NAME.aab"
+          cp app/build/outputs/mapping/play/mapping.txt "$RUNNER_TEMP/out/mapping-$APP_VERSION_NAME.txt" 2>/dev/null || true
+
+      - name: Keep the bundle as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-bundle-${{ env.APP_VERSION_NAME }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 90
+
+      - name: Check for Play upload credentials
+        id: play
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: echo "enabled=$([ -n "$PLAY_JSON" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to Google Play (Internal testing, draft)
+        if: steps.play.outputs.enabled == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.gces.placement.student
+          releaseFiles: ${{ runner.temp }}/out/gces-placement-${{ env.APP_VERSION_NAME }}.aab
+          mappingFile: ${{ runner.temp }}/out/mapping-${{ env.APP_VERSION_NAME }}.txt
+          track: internal
+          status: draft

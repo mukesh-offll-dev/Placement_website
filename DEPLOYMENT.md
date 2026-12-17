@@ -8,7 +8,7 @@ This is the **production** branch. It runs the GCES Placement Portal on the coll
 | Website | Vercel: placement-cell-sandbox.vercel.app | College server, behind Caddy (HTTPS) |
 | API | Render | College server (Docker) |
 | Database | Neon | PostgreSQL in Docker on the college server |
-| Mobile app | Release tags `mobile-b…` (version 1.2.x) | Release tags `mobile-prod-b…` (version 2.0.x) |
+| Mobile app | APK on GitHub Releases, tags `mobile-b…` (1.2.x), updates itself | **Google Play** (2.0.x), updated by Play |
 | Deploys | Automatically on every push to `main` | `deploy/deploy.sh` on the server, or by itself through `auto-update.sh` |
 
 ## 1. Rules
@@ -40,8 +40,12 @@ This is the **production** branch. It runs the GCES Placement Portal on the coll
 17. Use a real domain with HTTPS for production (`SITE_ADDRESS=placement.<college>.edu.in`). Without HTTPS, browsers and Android treat logins as insecure.
 
 ### Mobile app
-18. The production app is built by GitHub Actions from `production` once the repo variables `PROD_API_URL` and `PROD_WEB_HOST` are set. Students install the latest **"Production app 2.0.x"** APK from GitHub Releases; afterwards it updates itself.
-19. The production app and the sandbox app share one package name and signing key. A phone holds one or the other. 2.0.x installs over 1.2.x, but not the other way round.
+18. The production app ships **only through Google Play**. GitHub Actions ("Mobile app release (Google Play)") builds a signed `.aab` (`bundlePlay`) from `production` whenever `mobile/` changes, using the repo variables `PROD_API_URL` and `PROD_WEB_HOST`. The Play build has no self-updater and no install-packages permission, as Play policy requires.
+19. **First release, by hand:** Play Console > create app `com.gces.placement.student` > turn on Play App Signing and keep the existing release key as the **upload key** > download the `.aab` from the workflow run's artifacts > upload it to Internal testing > fill in the store listing, **privacy policy URL**, **Data safety** form (name, email, phone, register number, academic records; data is encrypted in transit; users can ask for deletion), content rating and target audience > promote to Production.
+20. **Later releases:** add the secret `PLAY_SERVICE_ACCOUNT_JSON` (a Play Console service account with release rights) and each build lands in Internal testing as a draft. Check it on a phone, then promote it in Play Console. Without that secret, upload the artifact by hand.
+21. Every upload needs a higher version code. The workflow uses 2000 + run number, so never reuse or lower it, and never build Play releases on a laptop.
+22. The upload key in `C:\Users\User\.gces-placement-release\` and the GitHub secrets is irreplaceable without a Google support request. Keep two offline copies. Never commit it.
+23. Phones that have the sideloaded sandbox APK must uninstall it before installing from Play: Play re-signs the app with Google's key, so the two cannot update each other.
 
 ## 2. First-time setup (on the server)
 

@@ -59,5 +59,5 @@ Do NOT log in to the admin account and do NOT create any users; I will do that m
    - `PROD_API_URL` = `https://<DOMAIN>/api`
    - `PROD_WEB_HOST` = `<DOMAIN>`
 
-   Then run Actions > "Mobile app release (production)" > Run workflow (branch `production`). It publishes **"Production app 2.0.x"** for students.
+   Then run Actions > "Mobile app release (Google Play)" > Run workflow (branch `production`). Download the `.aab` from the run's artifacts and upload it in Play Console (first time by hand; see DEPLOYMENT.md rules 18–23). The API must be on HTTPS before you do this.
 3. In EmailJS / Firebase, nothing changes. In the EmailJS template, links use `PUBLIC_URL` automatically.
