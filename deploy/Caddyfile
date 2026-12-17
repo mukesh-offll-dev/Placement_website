@@ -1,0 +1,23 @@
+# Public entry point. SITE_ADDRESS comes from deploy/.env:
+#   placement.gces.edu.in  -> HTTPS with an automatic Let's Encrypt certificate (ports 80 + 443 must reach this server)
+#   :80                    -> plain HTTP on any address (only until a domain is ready)
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Caddy streams server-sent events (live updates) without buffering by itself.
+	reverse_proxy frontend:80 {
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	log {
+		output file /data/access.log {
+			roll_size 20MiB
+			roll_keep 5
+		}
+	}
+}

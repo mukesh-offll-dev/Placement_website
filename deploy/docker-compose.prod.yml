@@ -1,0 +1,138 @@
+# ============================================================
+# GCES Placement Portal: PRODUCTION stack for the college's own server
+# ============================================================
+# Branch: production. (main is the sandbox on Render + Vercel + Neon.)
+#
+#   cd deploy
+#   cp .env.production.example .env      # then fill in every value
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+#
+# Services:
+#   caddy     the only public service: ports 80/443, automatic HTTPS for SITE_ADDRESS
+#   frontend  nginx serving the React build and forwarding /api to the backend
+#   backend   Spring Boot (profile prod)
+#   postgres  the production database (data in the postgres-data volume)
+#
+# The database and the API are not published on the host. Only Caddy is.
+# See DEPLOYMENT.md for the rules.
+# ============================================================
+
+name: gces-placement
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-placement_cell}
+      POSTGRES_USER: ${POSTGRES_USER:-placement}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      TZ: Asia/Kolkata
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-placement} -d ${POSTGRES_DB:-placement_cell}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    networks: [internal]
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      TZ: Asia/Kolkata
+      JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=70 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError}
+
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-placement_cell}
+      DB_USERNAME: ${POSTGRES_USER:-placement}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-15}
+
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env (openssl rand -base64 48)}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
+
+      # Public URL of the site, no trailing slash: email links + CORS.
+      APP_FRONTEND_URL: ${PUBLIC_URL:?set PUBLIC_URL in deploy/.env, e.g. https://placement.gces.edu.in}
+      APP_CORS_ALLOWED_ORIGINS: ${PUBLIC_URL}
+
+      # First admin, created only when the database has no admin yet. Forced password change at first login.
+      DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:?set DEFAULT_ADMIN_EMAIL in deploy/.env}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:?set DEFAULT_ADMIN_PASSWORD in deploy/.env}
+      DEFAULT_ADMIN_NAME: ${DEFAULT_ADMIN_NAME:-Placement Cell Admin}
+      APP_DATA_INIT_ENABLED: "false"      # never demo data in production
+
+      # Email (EmailJS). APP_MAIL_ENABLED=false sends no email at all.
+      APP_MAIL_ENABLED: ${APP_MAIL_ENABLED:-false}
+      APP_MAIL_STUDENT_APPLICATION_EMAILS: ${APP_MAIL_STUDENT_APPLICATION_EMAILS:-true}
+      EMAILJS_SERVICE_ID: ${EMAILJS_SERVICE_ID:-}
+      EMAILJS_TEMPLATE_ID: ${EMAILJS_TEMPLATE_ID:-}
+      EMAILJS_PUBLIC_KEY: ${EMAILJS_PUBLIC_KEY:-}
+      EMAILJS_PRIVATE_KEY: ${EMAILJS_PRIVATE_KEY:-}
+
+      # Phone push notifications (Firebase service-account JSON on ONE line). Empty = no push.
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+
+      # Uploads: local disk (the backend-uploads volume, included in backups) or cloudinary.
+      FILE_STORAGE: ${FILE_STORAGE:-local}
+      FILE_UPLOAD_DIR: /app/uploads
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
+
+      MANAGEMENT_HEALTH_SHOW_DETAILS: never
+    volumes:
+      - backend-uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 90s
+    networks: [internal]
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      BACKEND_ORIGIN: http://backend:8080
+    networks: [internal]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [frontend]
+    environment:
+      # A domain (placement.gces.edu.in) gets a free Let's Encrypt certificate automatically.
+      # No domain yet? Use :80 (plain HTTP on the server's IP; the mobile app then needs http).
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in deploy/.env}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [internal]
+
+volumes:
+  postgres-data:
+  backend-uploads:
+  caddy-data:
+  caddy-config:
+
+networks:
+  internal:
+    driver: bridge
