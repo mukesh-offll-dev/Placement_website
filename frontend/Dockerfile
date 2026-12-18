@@ -40,9 +40,13 @@ COPY nginx.conf /etc/nginx/templates/default.conf.template
 # with -e BACKEND_ORIGIN=... when the API runs elsewhere.
 ENV BACKEND_ORIGIN=http://backend:8080
 
-# Substitute ONLY BACKEND_* variables. Without this filter envsubst would also
-# eat nginx's own $uri, $host and $remote_addr and emit a broken config.
-ENV NGINX_ENVSUBST_FILTER=^BACKEND_
+# The entrypoint reads the container's DNS server from /etc/resolv.conf into
+# NGINX_LOCAL_RESOLVERS, used by nginx.conf's "resolver" line.
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+
+# Substitute ONLY BACKEND_* and NGINX_LOCAL_RESOLVERS. Without this filter envsubst
+# would also eat nginx's own $uri, $host and $remote_addr and emit a broken config.
+ENV NGINX_ENVSUBST_FILTER=^(BACKEND_|NGINX_LOCAL_RESOLVERS)
 
 # Copy production build artifacts from the build stage
 COPY --from=build /app/dist /usr/share/nginx/html
