@@ -31,6 +31,8 @@ export {
   changeAdminEmail,
   requestPasswordReset,
   resetPassword,
+  requestStudentResetCode,
+  resetStudentPasswordWithCode,
   registerAdmin,
   getCurrentUser,
   logout,

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, CheckCircle2, KeyRound, Mail } from 'lucide-react';
 import AuthShell from '../components/AuthShell';
+import StudentForgotPassword from './StudentForgotPassword';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { requestPasswordReset } from '../services/authService.js';
 import { acceptsRegisterNumber, loginPathForRoleParam, validateForgotIdentifier } from '../utils/passwordReset';
@@ -13,6 +14,13 @@ import { acceptsRegisterNumber, loginPathForRoleParam, validateForgotIdentifier 
 export default function ForgotPasswordPage() {
   const [params] = useSearchParams();
   const role = params.get('role');
+  // Students reset with their register number and an emailed 6-digit code.
+  if (String(role || '').toLowerCase() === 'student') return <StudentForgotPassword />;
+  return <LinkForgotPassword role={role} />;
+}
+
+/** Staff (and the generic page): a reset link by email. */
+function LinkForgotPassword({ role }) {
   const allowRegisterNumber = acceptsRegisterNumber(role);
   const backTo = loginPathForRoleParam(role);
 

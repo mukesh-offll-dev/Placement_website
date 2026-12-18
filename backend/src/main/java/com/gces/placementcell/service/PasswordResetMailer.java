@@ -45,6 +45,40 @@ public class PasswordResetMailer {
         }
     }
 
+    /** True when EmailJS is set up, so a code can actually be delivered. */
+    public boolean canSend() {
+        return mailer.isConfigured();
+    }
+
+    /**
+     * Emails a student's 6-digit reset code, synchronously: the app tells the student where it went,
+     * so it must know whether it was sent. The code is never logged.
+     */
+    public boolean sendResetCode(String toEmail, String toName, String code, long minutes) {
+        if (!mailer.isConfigured()) {
+            log.warn("A student asked for a reset code but EmailJS is not configured (EMAILJS_*), so no email was sent.");
+            return false;
+        }
+        try {
+            mailer.send(toEmail, toName, "Your password reset code: " + code, buildCodeBody(code, minutes));
+            return true;
+        } catch (EmailJsMailer.EmailDeliveryException ex) {
+            log.warn("Could not send a password reset code: {}", ex.getMessage());
+            return false;
+        }
+    }
+
+    String buildCodeBody(String code, long minutes) {
+        // No greeting: the EmailJS template adds "Hello <to_name>,".
+        return "We received a request to reset the password of your placement app account.\n\n"
+                + "Your reset code is: " + code + "\n\n"
+                + "Enter this code in the app (or on the website) with your new password.\n"
+                + "It works once and expires in " + minutes + " minutes. Never share it with anyone, "
+                + "including placement cell staff.\n"
+                + "If you did not ask for this, ignore this email; your password stays the same.\n\n"
+                + "GCE Srirangam Placement Cell\n";
+    }
+
     String buildBody(String name, String rawToken) {
         return buildBody(name, rawToken, null);
     }

@@ -241,7 +241,12 @@ public class PasswordResetService {
         if (user == null || Boolean.TRUE.equals(user.getIsDeleted()) || !user.isAccountActive()) {
             throw new BadRequestException(INVALID_LINK);
         }
+        applyNewPassword(user, token, newPassword, now, "Password reset with an emailed link");
+        return user.getRole();
+    }
 
+    /** Checks and sets the new password, uses up the token, and signs out every older session. */
+    private void applyNewPassword(User user, PasswordResetToken token, String newPassword, LocalDateTime now, String auditNote) {
         // bcrypt only reads the first 72 bytes, so a longer password would be silently truncated.
         if (newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new BadRequestException("Password cannot be longer than 72 bytes");
@@ -271,9 +276,137 @@ public class PasswordResetService {
             loginAttemptLimiter.recordSuccess("rn:" + profile.getRollNo());
         }
         // Who and what only: never the token or the password.
-        auditService.record(user, "PASSWORD_RESET", "USER", user.getId(), "Password reset with an emailed link");
+        auditService.record(user, "PASSWORD_RESET", "USER", user.getId(), auditNote);
         log.info("Password reset completed: userId={} role={}", user.getId(), user.getRole());
-        return user.getRole();
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Students: register number -> 6-digit code by email -> new password (website and mobile app).
+    // Unlike the link flow above, this one answers plainly (wrong register number, no email yet) and
+    // shows part of the address, because the student must know which mailbox to open. Register
+    // numbers are not secret, so that reveals nothing new; guessing is limited per code and per hour.
+    // ---------------------------------------------------------------------------------------------
+
+    static final String WRONG_CODE = "This code is wrong or has expired. Ask for a new code.";
+    static final int MAX_CODE_ATTEMPTS = 5;
+
+    @Value("${app.password-reset.code-minutes:10}")
+    private long codeMinutes = 10;
+
+    void setCodeMinutes(long codeMinutes) {
+        this.codeMinutes = Math.max(1, codeMinutes);
+    }
+
+    /** A code that was just created, to be mailed once its row is committed. */
+    private record IssuedCode(String email, String name, String code) {
+    }
+
+    /** Emails a fresh 6-digit code to the student with this register number; says where it went. */
+    public com.gces.placementcell.dto.response.ResetCodeSentResponse sendStudentResetCode(String registerNumber) {
+        String rollNo = StudentIdentity.normalize(registerNumber);
+        if (rollNo == null || rollNo.isEmpty()) {
+            throw new BadRequestException("Enter your register number");
+        }
+        if (!resetMailer.canSend()) {
+            throw new BadRequestException("Password reset by email is not available right now. Contact the placement cell.");
+        }
+        IssuedCode issued = transactionTemplate.execute(status -> issueCode(rollNo));
+        if (issued == null || !resetMailer.sendResetCode(issued.email(), issued.name(), issued.code(), codeMinutes)) {
+            throw new BadRequestException("We could not send the email right now. Try again in a few minutes.");
+        }
+        return new com.gces.placementcell.dto.response.ResetCodeSentResponse(maskEmail(issued.email()), codeMinutes);
+    }
+
+    private IssuedCode issueCode(String rollNo) {
+        StudentProfile profile = studentProfileRepository.findByRollNo(rollNo).orElse(null);
+        User user = profile == null ? null : profile.getUser();
+        if (user == null || Boolean.TRUE.equals(user.getIsDeleted())) {
+            throw new BadRequestException("No student account has this register number. Check it and try again.");
+        }
+        if (!user.isAccountActive()) {
+            throw new BadRequestException("This account is not active. Contact the placement cell.");
+        }
+        String email = deliverableEmail(profile, user);
+        if (email == null) {
+            throw new BadRequestException("This account has no email address yet. Sign in with the first-time "
+                    + "password from the placement cell and add your email, or contact the placement cell.");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (tokenRepository.countByUserIdAndCreatedAtAfter(user.getId(), now.minusHours(1)) >= maxRequestsPerHour) {
+            throw new BadRequestException("Too many codes asked for. Use the last code sent to "
+                    + maskEmail(email) + ", or try again in an hour.");
+        }
+        retireOpenTokens(user.getId(), now);
+        String code = String.format("%06d", RANDOM.nextInt(1_000_000));
+        LocalDateTime expiresAt = now.plusMinutes(codeMinutes).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        tokenRepository.save(PasswordResetToken.builder()
+                .user(user)
+                .tokenHash(codeHash(user.getId(), expiresAt, code))
+                .expiresAt(expiresAt)
+                .build());
+        log.info("Password reset code issued: userId={}", user.getId());
+        return new IssuedCode(email, displayNames.nameOf(user), code);
+    }
+
+    /** Checks the code and sets the new password. A wrong code is counted even though the request fails. */
+    public void resetStudentPasswordWithCode(String registerNumber, String code, String newPassword) {
+        String rollNo = StudentIdentity.normalize(registerNumber);
+        String cleanCode = code == null ? "" : code.trim();
+        String problem = transactionTemplate.execute(status -> tryCode(rollNo, cleanCode, newPassword));
+        if (problem != null) {
+            throw new BadRequestException(problem);
+        }
+    }
+
+    /** Null when the password was changed; otherwise the message to show (the attempt count is committed). */
+    private String tryCode(String rollNo, String code, String newPassword) {
+        StudentProfile profile = rollNo == null ? null : studentProfileRepository.findByRollNo(rollNo).orElse(null);
+        User user = profile == null ? null : profile.getUser();
+        if (user == null || Boolean.TRUE.equals(user.getIsDeleted()) || !user.isAccountActive()) {
+            return WRONG_CODE;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        PasswordResetToken token = tokenRepository.findByUserIdAndUsedAtIsNull(user.getId()).stream()
+                .filter(t -> t.isUsable(now))
+                .max(java.util.Comparator.comparing(PasswordResetToken::getCreatedAt))
+                .orElse(null);
+        if (token == null) {
+            return WRONG_CODE;
+        }
+        if (!MessageDigest.isEqual(
+                codeHash(user.getId(), token.getExpiresAt(), code).getBytes(StandardCharsets.UTF_8),
+                token.getTokenHash().getBytes(StandardCharsets.UTF_8))) {
+            token.setAttempts(token.getAttempts() + 1);
+            int left = MAX_CODE_ATTEMPTS - token.getAttempts();
+            if (left <= 0) {
+                token.setUsedAt(now);
+                tokenRepository.save(token);
+                return "Too many wrong codes. Ask for a new code.";
+            }
+            tokenRepository.save(token);
+            return "That code is not right. " + left + (left == 1 ? " try" : " tries") + " left.";
+        }
+        applyNewPassword(user, token, newPassword, now, "Password reset with an emailed code");
+        return null;
+    }
+
+    /**
+     * Hash of a code, bound to its user and expiry: equal codes for different students or requests never
+     * share a hash (token_hash is unique), and a 6-digit code can never be used as a link token.
+     */
+    static String codeHash(Long userId, LocalDateTime expiresAt, String code) {
+        return hash("code:" + userId + ":" + expiresAt.truncatedTo(java.time.temporal.ChronoUnit.SECONDS) + ":" + code);
+    }
+
+    /** "mukesh@gmail.com" -> "muk*****@gmail.com": enough to recognise, not enough to copy. */
+    static String maskEmail(String email) {
+        int at = email.indexOf('@');
+        if (at <= 0) {
+            return "*****";
+        }
+        String local = email.substring(0, at);
+        int shown = local.length() >= 5 ? 3 : local.length() >= 3 ? 2 : 1;
+        return local.substring(0, shown) + "*****" + email.substring(at);
     }
 
     /** Used and expired links have no value after a day. */

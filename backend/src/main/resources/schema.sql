@@ -818,6 +818,8 @@ CREATE INDEX IF NOT EXISTS idx_password_reset_user_created ON password_reset_tok
 -- "used_at", so every reset request failed. Add the column the code reads; "used" keeps its
 -- default (false) and is no longer read. Older tokens are long expired, so nothing is backfilled.
 ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS used_at TIMESTAMP NULL;
+-- Students reset with a 6-digit emailed code; wrong guesses are counted so a code cannot be brute-forced.
+ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS attempts INT NOT NULL DEFAULT 0;
 
 -- Keep the application status rule in step with ApplicationStatus on databases created earlier.
 ALTER TABLE job_applications DROP CONSTRAINT IF EXISTS chk_app_status;

@@ -71,6 +71,14 @@ public class NotificationDispatcher {
         this.frontendUrl = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
     }
 
+    /** Off by default: students get notifications in the app and as phone pushes, not by email. */
+    @Value("${app.mail.student-emails:false}")
+    private boolean emailStudents;
+
+    void setEmailStudents(boolean emailStudents) {
+        this.emailStudents = emailStudents;
+    }
+
     /** fallbackExecution: callers that are not inside a transaction still get delivery. */
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -157,7 +165,11 @@ public class NotificationDispatcher {
         // Everyone gets the in-app notification; the emails skip a student's stand-in address.
         return new Stored(
                 recipients.stream().map(User::getId).toList(),
-                recipients.stream().map(User::getEmail).filter(Objects::nonNull).toList(),
+                // Students are reached in-app and by phone push; they get no notification emails
+                // unless app.mail.student-emails is turned on. Staff still get theirs.
+                recipients.stream()
+                        .filter(u -> emailStudents || !com.gces.placementcell.entity.enums.UserRole.STUDENT.equals(u.getRole()))
+                        .map(User::getEmail).filter(Objects::nonNull).toList(),
                 recipients.stream().filter(u -> com.gces.placementcell.entity.enums.UserRole.STUDENT.equals(u.getRole()))
                         .map(User::getId).toList(),
                 notification.getId());

@@ -62,7 +62,7 @@ public class JobNotificationService {
                                   UserRepository userRepository,
                                   TransactionTemplate transactionTemplate,
                                   EmailJsMailer mailer,
-                                  @Value("${app.mail.enabled:false}") boolean enabled,
+                                  @Value("${app.mail.student-emails:false}") boolean enabled,
                                   @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl,
                                   NotificationDispatcher notificationDispatcher,
                                   @Value("${app.mail.send-delay-ms:1100}") long sendDelayMs) {
@@ -158,7 +158,7 @@ public class JobNotificationService {
     private int sendEmails(Alert alert) {
         Long jobId = alert.jobId();
         if (!enabled) {
-            log.info("Job {} posted; email alerts are disabled (app.mail.enabled=false).", jobId);
+            log.info("Job {} posted; students are notified in-app and by push only (app.mail.student-emails=false).", jobId);
             return 0;
         }
         if (!mailer.isConfigured()) {
