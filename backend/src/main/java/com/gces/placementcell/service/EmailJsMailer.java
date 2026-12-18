@@ -15,8 +15,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * The only way the backend sends email: through EmailJS (the same service and template the
- * frontend uses), over its REST API. There is no SMTP server involved.
+ * The only way the backend sends email, over HTTPS (no SMTP):
+ * <ul>
+ *   <li><b>Resend</b> when {@code RESEND_API_KEY} is set (with {@code MAIL_FROM} on a domain verified in
+ *       Resend, e.g. "GCES Placement &lt;no-reply@mail.gces.net.in&gt;");</li>
+ *   <li>otherwise <b>EmailJS</b>, described below.</li>
+ * </ul>
  *
  * The template must use {{to_email}}, {{to_name}}, {{subject}} and {{message}} and send to
  * {{to_email}}. Calling EmailJS from a server also needs "Allow EmailJS API for non-browser
@@ -50,15 +54,39 @@ public class EmailJsMailer {
         this.privateKey = privateKey;
     }
 
-    /** True when the service, template and keys are all set. */
-    public boolean isConfigured() {
-        return !serviceId.isBlank() && !templateId.isBlank() && !publicKey.isBlank();
+    @Value("${app.resend.api-key:}")
+    private String resendApiKey = "";
+
+    @Value("${app.mail.from:GCES Placement <no-reply@mail.gces.net.in>}")
+    private String mailFrom = "GCES Placement <no-reply@mail.gces.net.in>";
+
+    @Value("${app.resend.endpoint:https://api.resend.com/emails}")
+    private String resendEndpoint = "https://api.resend.com/emails";
+
+    /** For tests and manual wiring. */
+    void useResend(String apiKey, String from, String endpoint) {
+        this.resendApiKey = apiKey == null ? "" : apiKey;
+        this.mailFrom = from;
+        this.resendEndpoint = endpoint;
     }
 
-    /** Sends one message; throws {@link EmailDeliveryException} when EmailJS does not accept it. */
+    private boolean usesResend() {
+        return resendApiKey != null && !resendApiKey.isBlank();
+    }
+
+    /** True when either Resend or EmailJS (service, template and keys) is set up. */
+    public boolean isConfigured() {
+        return usesResend() || (!serviceId.isBlank() && !templateId.isBlank() && !publicKey.isBlank());
+    }
+
+    /** Sends one message; throws {@link EmailDeliveryException} when the mail service does not accept it. */
     public void send(String toEmail, String toName, String subject, String body) {
         if (!isConfigured()) {
-            throw new EmailDeliveryException("EmailJS is not configured");
+            throw new EmailDeliveryException("Email is not configured");
+        }
+        if (usesResend()) {
+            sendWithResend(toEmail, toName, subject, body);
+            return;
         }
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("to_email", toEmail);
@@ -100,6 +128,45 @@ public class EmailJsMailer {
             Thread.currentThread().interrupt();
             throw new EmailDeliveryException("Interrupted while sending email");
         }
+    }
+
+    /** Resend: plain text plus a simple HTML copy; the greeting the EmailJS template used to add is added here. */
+    private void sendWithResend(String toEmail, String toName, String subject, String body) {
+        String name = toName == null || toName.isBlank() ? "there" : toName.trim();
+        String text = "Hello " + name + ",\n\n" + (body == null ? "" : body);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("from", mailFrom);
+        payload.put("to", java.util.List.of(toEmail));
+        payload.put("subject", subject == null ? "" : subject.replaceAll("[\\r\\n]+", " ").trim());
+        payload.put("text", text);
+        payload.put("html", "<div style=\"font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#1f2937\">"
+                + escapeHtml(text).replace("\n", "<br>") + "</div>");
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(resendEndpoint))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + resendApiKey.trim())
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload)))
+                    .build();
+            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 429) {
+                log.info("Resend rate-limited the request; retrying once in {} ms", rateLimitRetryDelayMs);
+                Thread.sleep(rateLimitRetryDelayMs);
+                response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            }
+            if (response.statusCode() / 100 != 2) {
+                throw new EmailDeliveryException("Resend answered " + response.statusCode() + ": " + response.body());
+            }
+        } catch (IOException ex) {
+            throw new EmailDeliveryException("Resend could not be reached: " + ex.getMessage());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new EmailDeliveryException("Interrupted while sending email");
+        }
+    }
+
+    private static String escapeHtml(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
     /** A message EmailJS did not accept. Carries no recipient address, so it is safe to log. */

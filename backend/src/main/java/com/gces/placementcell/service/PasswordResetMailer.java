@@ -35,7 +35,7 @@ public class PasswordResetMailer {
     @Async
     public void sendResetEmail(String toEmail, String toName, String rawToken, String signInEmail) {
         if (!mailer.isConfigured()) {
-            log.warn("A password reset was requested but EmailJS is not configured (EMAILJS_*), so no email was sent.");
+            log.warn("A password reset was requested but email is not configured (RESEND_API_KEY or EMAILJS_*), so no email was sent.");
             return;
         }
         try {
@@ -56,7 +56,7 @@ public class PasswordResetMailer {
      */
     public boolean sendResetCode(String toEmail, String toName, String code, long minutes) {
         if (!mailer.isConfigured()) {
-            log.warn("A student asked for a reset code but EmailJS is not configured (EMAILJS_*), so no email was sent.");
+            log.warn("A student asked for a reset code but email is not configured (RESEND_API_KEY or EMAILJS_*), so no email was sent.");
             return false;
         }
         try {
