@@ -257,54 +257,114 @@ fun LoginScreen(onForgot: () -> Unit) {
 
 // ------------------------------------------------------------------ forgot password
 
+/**
+ * Forgot password, two steps on one screen:
+ * 1. register number -> the server emails a 6-digit code and says where ("muk*****@gmail.com");
+ * 2. code + new password -> done, back to sign in.
+ */
 @Composable
 fun ForgotPasswordScreen(onBack: () -> Unit) {
     val app = StudentApp.instance
     val scope = rememberCoroutineScope()
-    var identifier by rememberSaveable { mutableStateOf("") }
-    var fieldError by remember { mutableStateOf<String?>(null) }
+    var reg by rememberSaveable { mutableStateOf("") }
+    var maskedEmail by rememberSaveable { mutableStateOf<String?>(null) }
+    var minutes by rememberSaveable { mutableIntStateOf(10) }
+    var code by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirm by rememberSaveable { mutableStateOf("") }
+    var done by rememberSaveable { mutableStateOf(false) }
+    var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var error by remember { mutableStateOf<String?>(null) }
-    var sent by rememberSaveable { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
 
-    fun validate(v: String): String? {
-        val s = v.trim()
-        return when {
-            s.isEmpty() -> "Enter your email address or register number"
-            s.length > 150 -> "That is too long"
-            !(Regex("^\\S+@\\S+\\.\\S+$").matches(s) || Regex("^[A-Za-z0-9-]{6,30}$").matches(s)) -> "Enter a valid email address or your register number"
+    fun sendCode() {
+        val r = reg.trim()
+        val problem = when {
+            r.isEmpty() -> "Enter your register number"
+            !Regex("^[A-Za-z0-9-]{6,30}$").matches(r) -> "Enter a valid register number"
             else -> null
+        }
+        errors = if (problem != null) mapOf("reg" to problem) else emptyMap()
+        if (problem != null) return
+        val resend = maskedEmail != null
+        loading = true; error = null; notice = null
+        scope.launch {
+            try {
+                val sent = app.api.sendResetCode(r)
+                maskedEmail = sent.maskedEmail
+                minutes = sent.expiresInMinutes
+                code = ""
+                if (resend) notice = "New code sent to ${sent.maskedEmail}. Use the newest one."
+                Toasts.success("Code sent to ${sent.maskedEmail}")
+            } catch (e: ApiException) {
+                error = e.message
+            } finally { loading = false }
         }
     }
 
-    AuthScaffold("Forgot password", "We'll email you a reset link", sheetTitle = if (sent == null) "Reset your password" else null, onBack = onBack) {
-        if (sent != null) {
-            SheetResult(Icons.Outlined.MarkEmailRead, Brand.SuccessSoft, Brand.Success, "Check your email", sent!!)
-            PrimaryButton("Back to sign in", onBack)
-            Spacer(Modifier.height(10.dp))
-            PrimaryButton("Try another address", { sent = null; identifier = "" }, tone = ButtonTone.SOFT)
+    fun submitReset() {
+        val e = Passwords.validateNew(password, confirm, reg).toMutableMap()
+        if (!Regex("^\\d{6}$").matches(code)) e["code"] = "Enter the 6-digit code from the email"
+        errors = e
+        if (e.isNotEmpty()) return
+        loading = true; error = null; notice = null
+        scope.launch {
+            try {
+                app.api.resetPasswordWithCode(reg.trim(), code, password)
+                done = true
+                Toasts.success("Password updated.")
+            } catch (ex: ApiException) {
+                error = ex.message
+            } finally { loading = false }
+        }
+    }
+
+    val step2 = maskedEmail != null
+    AuthScaffold(
+        "Forgot password",
+        if (step2) "Check your email for the code" else "We'll email a code to your registered email",
+        sheetTitle = when { done -> null; step2 -> "Enter the code"; else -> "Reset your password" },
+        onBack = onBack,
+    ) {
+        if (done) {
+            SheetResult(Icons.Outlined.CheckCircle, Brand.SuccessSoft, Brand.Success, "Password updated", "Sign in with your new password.")
+            PrimaryButton("Go to sign in", onBack)
             return@AuthScaffold
         }
         if (error != null) { ErrorBanner(error!!); Spacer(Modifier.height(12.dp)) }
-        Field(identifier, { identifier = it; fieldError = null }, "Email address or register number", error = fieldError, leading = Icons.Outlined.AlternateEmail, maxLength = 150)
+        if (!step2) {
+            Field(
+                reg, { reg = it.uppercase(); errors = emptyMap() }, "Register number", error = errors["reg"],
+                capitalization = KeyboardCapitalization.Characters, leading = Icons.Outlined.Badge, maxLength = 30,
+            )
+            Spacer(Modifier.height(12.dp))
+            PrimaryButton("Send code", ::sendCode, height = 56.dp, busy = loading, trailing = Icons.AutoMirrored.Outlined.ArrowForward)
+            Spacer(Modifier.height(16.dp))
+            InfoNote("We send a 6-digit code to the email you gave when you first set up your account.", bold = "How it works")
+            return@AuthScaffold
+        }
+        InfoNote("We sent a 6-digit code to $maskedEmail. Open that inbox (check spam too). It expires in $minutes minutes.", bold = "Code sent")
+        if (notice != null) { Spacer(Modifier.height(8.dp)); Text(notice!!, fontSize = 13.sp, color = Brand.Success) }
         Spacer(Modifier.height(12.dp))
-        PrimaryButton(
-            "Send reset link",
-            {
-                fieldError = validate(identifier)
-                if (fieldError != null) return@PrimaryButton
-                loading = true; error = null
-                scope.launch {
-                    try {
-                        sent = app.api.forgotPassword(identifier)
-                            ?: "If an account matches, a password reset link has been sent to its email address. It expires in 30 minutes. If nothing arrives, contact the placement cell."
-                    } catch (e: ApiException) {
-                        error = e.message
-                    } finally { loading = false }
-                }
-            },
-            height = 56.dp, busy = loading, trailing = Icons.AutoMirrored.Outlined.ArrowForward,
+        Field(
+            code, { code = it.filter(Char::isDigit).take(6); errors = errors - "code" }, "6-digit code", error = errors["code"],
+            keyboardType = KeyboardType.NumberPassword, leading = Icons.Outlined.Pin, maxLength = 6,
         )
+        Spacer(Modifier.height(8.dp))
+        PasswordField(password, { password = it; errors = errors - "password" }, "New password", errors["password"])
+        PasswordChecklist(Passwords.rules(password, reg))
+        PasswordField(confirm, { confirm = it; errors = errors - "confirm" }, "Confirm password", errors["confirm"])
+        Spacer(Modifier.height(12.dp))
+        PrimaryButton("Reset password", ::submitReset, height = 56.dp, busy = loading)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { maskedEmail = null; error = null; notice = null; errors = emptyMap() }, modifier = Modifier.heightIn(min = 44.dp)) {
+                Text("Change register number")
+            }
+            TextButton(onClick = ::sendCode, enabled = !loading, modifier = Modifier.heightIn(min = 44.dp)) {
+                Text("Resend code", fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 

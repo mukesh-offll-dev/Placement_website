@@ -2,6 +2,9 @@ package com.gces.placementcell.controller;
 
 import com.gces.placementcell.dto.request.ForgotPasswordRequest;
 import com.gces.placementcell.dto.request.ResetPasswordRequest;
+import com.gces.placementcell.dto.request.StudentCodeResetRequest;
+import com.gces.placementcell.dto.request.StudentResetCodeRequest;
+import com.gces.placementcell.dto.response.ResetCodeSentResponse;
 import com.gces.placementcell.dto.response.ApiResponse;
 import com.gces.placementcell.entity.enums.UserRole;
 import com.gces.placementcell.service.PasswordResetService;
@@ -34,6 +37,22 @@ public class PasswordResetController {
     public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         passwordResetService.requestReset(request.identifier());
         return ResponseEntity.ok(ApiResponse.success(GENERIC_FORGOT_MESSAGE));
+    }
+
+    /** Students: emails a 6-digit code to the address on this register number and says where it went. */
+    @PostMapping("/student/reset-code")
+    public ResponseEntity<ApiResponse<ResetCodeSentResponse>> sendStudentResetCode(
+            @Valid @RequestBody StudentResetCodeRequest request) {
+        ResetCodeSentResponse sent = passwordResetService.sendStudentResetCode(request.registerNumber());
+        return ResponseEntity.ok(ApiResponse.success("We emailed a 6-digit code to " + sent.maskedEmail()
+                + ". It expires in " + sent.expiresInMinutes() + " minutes.", sent));
+    }
+
+    /** Students: sets a new password with the emailed code. */
+    @PostMapping("/student/reset-password")
+    public ResponseEntity<ApiResponse<Void>> resetStudentPassword(@Valid @RequestBody StudentCodeResetRequest request) {
+        passwordResetService.resetStudentPasswordWithCode(request.registerNumber(), request.code(), request.newPassword());
+        return ResponseEntity.ok(ApiResponse.success("Your password has been updated. Sign in with your new password."));
     }
 
     @PostMapping("/reset-password")

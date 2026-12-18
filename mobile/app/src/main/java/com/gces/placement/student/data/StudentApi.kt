@@ -41,6 +41,28 @@ class StudentApi(val client: ApiClient) {
     suspend fun forgotPassword(identifier: String): String? =
         client.postForMessage("/auth/forgot-password", buildJsonObject { put("identifier", identifier.trim()) }, auth = false)
 
+    /** Where a reset code went (partly hidden) and how long it lasts. */
+    data class ResetCodeSent(val maskedEmail: String, val expiresInMinutes: Int)
+
+    /** Emails a 6-digit reset code to the address on this register number. */
+    suspend fun sendResetCode(registerNumber: String): ResetCodeSent {
+        val data = client.post("/auth/student/reset-code", buildJsonObject { put("registerNumber", registerNumber.trim()) }, auth = false)
+        val obj = data as? JsonObject
+        return ResetCodeSent(
+            maskedEmail = (obj?.get("maskedEmail") as? JsonPrimitive)?.content ?: "your email",
+            expiresInMinutes = (obj?.get("expiresInMinutes") as? JsonPrimitive)?.content?.toIntOrNull() ?: 10,
+        )
+    }
+
+    /** Sets a new password with the emailed code. */
+    suspend fun resetPasswordWithCode(registerNumber: String, code: String, newPassword: String) {
+        client.post("/auth/student/reset-password", buildJsonObject {
+            put("registerNumber", registerNumber.trim())
+            put("code", code.trim())
+            put("newPassword", newPassword)
+        }, auth = false)
+    }
+
     /** Returns the account's role. */
     suspend fun resetPassword(token: String, newPassword: String): String? {
         val data = client.post("/auth/reset-password", buildJsonObject {

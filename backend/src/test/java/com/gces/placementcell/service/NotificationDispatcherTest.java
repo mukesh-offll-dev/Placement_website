@@ -88,6 +88,17 @@ class NotificationDispatcherTest {
     }
 
     @Test
+    @DisplayName("Students are never emailed (in-app and push only); staff still are")
+    void studentsAreNotEmailed() {
+        asha.setRole(com.gces.placementcell.entity.enums.UserRole.STUDENT);
+        dispatcher(true).dispatch(event(true));
+
+        ArgumentCaptor<String> to = ArgumentCaptor.forClass(String.class);
+        verify(mailer, times(1)).send(to.capture(), any(), any(), any());
+        assertEquals(List.of("ravi@example.com"), to.getAllValues());
+    }
+
+    @Test
     @DisplayName("Emails every recipient separately with the same text and a portal link")
     void emailsRecipients() {
         dispatcher(true).dispatch(event(true));

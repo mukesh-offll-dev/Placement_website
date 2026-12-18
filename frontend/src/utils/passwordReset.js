@@ -59,6 +59,20 @@ export const validateResetForm = ({ newPassword = '', confirmPassword = '' } = {
   return errors;
 };
 
+/** Error text for the register number on the student forgot-password form, or '' when it is fine. */
+export const validateRegisterNumber = (value) => {
+  const v = String(value || '').trim();
+  if (!v) return 'Enter your register number';
+  return REGISTER_NUMBER.test(v) ? '' : 'Enter a valid register number, for example 830123104032';
+};
+
+/** Error text for the emailed 6-digit code, or '' when it is fine. */
+export const validateResetCode = (value) => {
+  const v = String(value || '').trim();
+  if (!v) return 'Enter the 6-digit code from the email';
+  return /^\d{6}$/.test(v) ? '' : 'The code is 6 digits';
+};
+
 /** The token in a reset link's query string ("?token=..."), or '' when it is absent. */
 export const getResetToken = (search) => {
   try {

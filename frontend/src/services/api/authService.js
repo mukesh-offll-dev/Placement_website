@@ -241,6 +241,38 @@ export const requestPasswordReset = async (identifier) => {
 };
 
 /**
+ * Students: email a 6-digit reset code to the address on this register number.
+ * POST /api/auth/student/reset-code
+ * @param {string} registerNumber
+ * @returns {Promise<{ message: string, maskedEmail: string, expiresInMinutes: number }>}
+ */
+export const requestStudentResetCode = async (registerNumber) => {
+  const response = await axiosClient.post('/auth/student/reset-code', {
+    registerNumber: String(registerNumber ?? '').trim(),
+  });
+  return {
+    message: response?.message || '',
+    maskedEmail: response?.data?.maskedEmail || '',
+    expiresInMinutes: response?.data?.expiresInMinutes || 10,
+  };
+};
+
+/**
+ * Students: set a new password with the emailed code. Does not sign anyone in.
+ * POST /api/auth/student/reset-password
+ * @param {{ registerNumber: string, code: string, newPassword: string }} data
+ * @returns {Promise<string>} the message to show
+ */
+export const resetStudentPasswordWithCode = async ({ registerNumber, code, newPassword } = {}) => {
+  const response = await axiosClient.post('/auth/student/reset-password', {
+    registerNumber: String(registerNumber ?? '').trim(),
+    code: String(code ?? '').trim(),
+    newPassword,
+  });
+  return response?.message || '';
+};
+
+/**
  * Set a new password with the token from the emailed link. Does not sign anyone in.
  * POST /api/auth/reset-password
  * @param {{ token: string, newPassword: string }} data
