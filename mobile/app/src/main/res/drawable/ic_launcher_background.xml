@@ -1,3 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Navy behind the college crest tile (same colour as the logo artwork's background). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient android:startColor="#1E3A8A" android:endColor="#1D4ED8" android:angle="135" />
+    <solid android:color="#06236E" />
 </shape>
