@@ -5,7 +5,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+/** Uses the build's own tag family (mobile-b for sandbox builds, mobile-prod-b for production ones). */
 class AppUpdaterTest {
+
+    private val p = AppUpdater.TAG_PREFIX
+    private val other = if (p == "mobile-b") "mobile-prod-b" else "mobile-b"
 
     private fun release(tag: String, name: String = "Mobile app $tag", draft: Boolean = false, apk: Boolean = true) = """
         {"tag_name":"$tag","name":"$name","draft":$draft,"body":"Notes for $tag",
@@ -14,25 +18,31 @@ class AppUpdaterTest {
 
     @Test
     fun picksTheNewestAppBuildAboveTheInstalledOne() {
-        val json = "[${release("mobile-b1004", "Mobile app 1.2.4")},${release("mobile-b1007", "Mobile app 1.2.7")},${release("v2.0.0")}]"
+        val json = "[${release("${p}1004", "Mobile app 1.2.4")},${release("${p}1007", "Mobile app 1.2.7")},${release("v2.0.0")}]"
         val info = AppUpdater.pickLatest(json, currentCode = 1004)!!
         assertEquals(1007, info.versionCode)
         assertEquals("1.2.7", info.versionName)
-        assertEquals("https://example.com/mobile-b1007.apk", info.apkUrl)
+        assertEquals("https://example.com/${p}1007.apk", info.apkUrl)
         assertEquals(2700000L, info.sizeBytes)
-        assertEquals("Notes for mobile-b1007", info.notes)
+        assertEquals("Notes for ${p}1007", info.notes)
     }
 
     @Test
     fun nothingWhenUpToDate() {
-        assertNull(AppUpdater.pickLatest("[${release("mobile-b1007")}]", currentCode = 1007))
+        assertNull(AppUpdater.pickLatest("[${release("${p}1007")}]", currentCode = 1007))
     }
 
     @Test
     fun ignoresDraftsReleasesWithoutApkAndBadInput() {
-        val json = "[${release("mobile-b1010", draft = true)},${release("mobile-b1009", apk = false)},${release("mobile-bX")}]"
+        val json = "[${release("${p}1010", draft = true)},${release("${p}1009", apk = false)},${release("${p}X")}]"
         assertNull(AppUpdater.pickLatest(json, currentCode = 3))
         assertNull(AppUpdater.pickLatest("not json", currentCode = 3))
         assertNull(AppUpdater.pickLatest("{\"message\":\"rate limited\"}", currentCode = 3))
+    }
+
+    @Test
+    fun ignoresTheOtherAppFamily() {
+        // A sandbox phone never jumps to production builds, and the other way round.
+        assertNull(AppUpdater.pickLatest("[${release("${other}9999")}]", currentCode = 3))
     }
 }
