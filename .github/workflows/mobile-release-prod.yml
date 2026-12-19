@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write   # publishes the production APK as a GitHub release
 
 jobs:
   bundle:
@@ -37,6 +37,9 @@ jobs:
     env:
       APP_API_URL: ${{ vars.PROD_API_URL }}
       APP_WEB_HOST: ${{ vars.PROD_WEB_HOST }}
+      # The sideloaded production APK updates itself from releases tagged mobile-prod-b<code>
+      # (the sandbox app follows mobile-b<code>, so the two never cross).
+      APP_UPDATE_TAG_PREFIX: mobile-prod-b
     steps:
       - uses: actions/checkout@v4
 
@@ -75,10 +78,22 @@ jobs:
           RELEASE_KEYPASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testReleaseUnitTest bundlePlay
-          mkdir -p "$RUNNER_TEMP/out"
+          ./gradlew --no-daemon testReleaseUnitTest bundlePlay assembleRelease
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/apk"
           cp app/build/outputs/bundle/play/app-play.aab "$RUNNER_TEMP/out/gces-placement-$APP_VERSION_NAME.aab"
           cp app/build/outputs/mapping/play/mapping.txt "$RUNNER_TEMP/out/mapping-$APP_VERSION_NAME.txt" 2>/dev/null || true
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/gces-placement-prod-$APP_VERSION_NAME.apk"
+
+      # Until the Play listing is live (and for staff/test phones), the same build as an APK that
+      # talks to the college server and updates itself from these releases.
+      - name: Publish the production APK (GitHub release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "mobile-prod-b$APP_VERSION_CODE" "$RUNNER_TEMP/apk/gces-placement-prod-$APP_VERSION_NAME.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Production app $APP_VERSION_NAME (college server)" \
+            --notes "Student app for $APP_WEB_HOST. Install once; afterwards Profile > Check for updates finds new versions. Installs over the sandbox app (1.2.x). Before installing from Google Play, uninstall this one."
 
       - name: Keep the bundle as a build artifact
         uses: actions/upload-artifact@v4
