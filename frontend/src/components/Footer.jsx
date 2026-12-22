@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { MapPin, Phone, Mail, ExternalLink } from 'lucide-react';
+import { MapPin, Phone, Mail, ExternalLink, Code2, ArrowRight } from 'lucide-react';
 import BrandLogo from './BrandLogo';
 import { COLLEGE, CONTACT, OFFICIAL_LINKS, OFFICIAL_SITE } from '../data/collegeInfo';
 
@@ -83,6 +83,22 @@ export default function Footer() {
             <MapPin className="w-4 h-4" /> How to reach the campus
           </a>
         </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto border-t border-slate-800 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Code2 className="w-6 h-6 shrink-0 text-amber-300" aria-hidden="true" />
+          <div>
+            <h2 className="font-semibold text-white">Developers</h2>
+            <p className="text-sm text-slate-400">The team that built this website and the mobile app.</p>
+          </div>
+        </div>
+        <Link
+          to="/developers"
+          className="inline-flex items-center justify-center gap-2 bg-amber-400 text-slate-950 text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-amber-300 transition-colors"
+        >
+          Meet the developers <ArrowRight className="w-4 h-4" />
+        </Link>
       </div>
 
       <div className="max-w-7xl mx-auto border-t border-slate-800 pt-6 flex flex-col md:flex-row justify-between items-center gap-3 text-xs text-slate-500 text-center">

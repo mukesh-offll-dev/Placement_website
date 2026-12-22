@@ -86,6 +86,7 @@ private fun AppRoot(activity: MainActivity) {
     val resetToken by activity.resetToken.collectAsState()
     var notificationsOk by remember { mutableStateOf(Push.notificationsEnabled(context)) }
     var showForgot by rememberSaveable { mutableStateOf(false) }
+    var showDevelopers by rememberSaveable { mutableStateOf(false) }
 
     // Re-check on every return to the app (the student may have switched notifications off in settings).
     LaunchedEffect(Unit) {
@@ -139,8 +140,11 @@ private fun AppRoot(activity: MainActivity) {
             if (showForgot) {
                 BackHandler { showForgot = false }
                 ForgotPasswordScreen(onBack = { showForgot = false })
+            } else if (showDevelopers) {
+                BackHandler { showDevelopers = false }
+                DevelopersScreen(onBack = { showDevelopers = false })
             } else {
-                LoginScreen(onForgot = { showForgot = true })
+                LoginScreen(onForgot = { showForgot = true }, onDevelopers = { showDevelopers = true })
             }
         }
         s.user.role != "STUDENT" -> {
