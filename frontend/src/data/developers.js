@@ -2,6 +2,7 @@
 const profile = (handle) => `https://www.linkedin.com/in/${handle}/`;
 
 export const DEVELOPERS = [
+  { name: 'Mukesh S', initials: 'MS', linkedin: profile('mukesh-s-53188a2a4') },
   { name: 'Harshavarthini P', initials: 'HP', linkedin: profile('harshavarthini-palanivel-a729662a5') },
   { name: 'Bhavya J', initials: 'BJ', linkedin: profile('bhavyajayaraman') },
   { name: 'Avandika B N', initials: 'AB', linkedin: profile('avandika-b-n-9b2151299') },

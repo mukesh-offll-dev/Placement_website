@@ -6,6 +6,17 @@ import Footer from '../components/Footer';
 import { DEVELOPERS } from '../data/developers';
 import { COLLEGE } from '../data/collegeInfo';
 
+/**
+ * Photos are optional: src/assets/developers/<first name>.jpg (or .png, .webp), e.g. mukesh.jpg.
+ * Without one, the card shows the initials.
+ */
+const PHOTOS = Object.fromEntries(
+  Object.entries(
+    import.meta.glob('../assets/developers/*.{jpg,jpeg,png,webp}', { eager: true, query: '?url', import: 'default' })
+  ).map(([path, url]) => [path.split('/').pop().split('.')[0].toLowerCase(), url])
+);
+const photoOf = (name) => PHOTOS[name.split(' ')[0].toLowerCase()];
+
 /** lucide-react no longer ships brand icons. */
 function LinkedInIcon({ className }) {
   return (
@@ -16,6 +27,7 @@ function LinkedInIcon({ className }) {
 }
 
 function DeveloperCard({ name, initials, linkedin }) {
+  const photo = photoOf(name);
   return (
     <a
       href={linkedin}
@@ -26,9 +38,9 @@ function DeveloperCard({ name, initials, linkedin }) {
     >
       <span
         aria-hidden="true"
-        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-blue-900 text-lg font-bold text-amber-300 transition-colors group-hover:bg-amber-400 group-hover:text-slate-950 sm:h-20 sm:w-20 sm:text-2xl"
+        className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-blue-900 text-lg font-bold text-amber-300 transition-colors group-hover:bg-amber-400 group-hover:text-slate-950 sm:h-20 sm:w-20 sm:text-2xl"
       >
-        {initials}
+        {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : initials}
       </span>
       <span className="min-w-0 flex-1 sm:mt-6 sm:w-full">
         <span className="block text-lg font-bold leading-snug text-slate-900 sm:text-xl">{name}</span>
@@ -83,7 +95,7 @@ export default function DevelopersPage() {
         </section>
 
         <section aria-label="Developers" className="relative z-10 -mt-20 px-4 pb-20 md:-mt-24 md:px-8">
-          <ul className="mx-auto grid max-w-7xl gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
+          <ul className="mx-auto grid max-w-7xl gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
             {DEVELOPERS.map((dev) => (
               <li key={dev.linkedin}>
                 <DeveloperCard {...dev} />
