@@ -27,6 +27,7 @@ private class Developer(val name: String, val initials: String, val handle: Stri
 
 /** The same list as the website's frontend/src/data/developers.js. */
 private val developers = listOf(
+    Developer("Mukesh S", "MS", "mukesh-s-53188a2a4"),
     Developer("Harshavarthini P", "HP", "harshavarthini-palanivel-a729662a5"),
     Developer("Bhavya J", "BJ", "bhavyajayaraman"),
     Developer("Avandika B N", "AB", "avandika-b-n-9b2151299"),
