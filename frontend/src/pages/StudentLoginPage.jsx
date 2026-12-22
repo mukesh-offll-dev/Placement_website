@@ -267,6 +267,9 @@ export default function StudentLoginPage() {
               Institution login
             </Link>
           </p>
+          <Link to="/developers" className="self-center py-1 text-[13px] font-bold text-[#1D4ED8] hover:text-[#1E3A8A] transition-colors">
+            Meet the developers
+          </Link>
         </form>
       </div>
     </div>

@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
  * (32 dp top corners) that holds the form. The sheet always reaches the bottom of the screen.
  */
 @Composable
-private fun AuthScaffold(
+internal fun AuthScaffold(
     headline: String, subline: String?, sheetTitle: String? = null, onBack: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -189,7 +189,7 @@ fun NotificationGateScreen(onGranted: () -> Unit) {
 // ------------------------------------------------------------------ login
 
 @Composable
-fun LoginScreen(onForgot: () -> Unit) {
+fun LoginScreen(onForgot: () -> Unit, onDevelopers: () -> Unit) {
     val app = StudentApp.instance
     val scope = rememberCoroutineScope()
     var reg by rememberSaveable { mutableStateOf("") }
@@ -252,6 +252,11 @@ fun LoginScreen(onForgot: () -> Unit) {
             "Faculty and admins: use Institution login on the website.",
             fontSize = 13.sp, color = Brand.Body, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
+        TextButton(onClick = onDevelopers, modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = 44.dp)) {
+            Icon(Icons.Outlined.Code, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Meet the developers", fontWeight = FontWeight.Bold)
+        }
     }
 }
 

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 
 import LandingPage from './pages/LandingPage';
+import DevelopersPage from './pages/DevelopersPage';
 import LoginPage from './pages/LoginPage';
 import AdminLoginPage from './pages/AdminLoginPage';
 import StudentLoginPage from './pages/StudentLoginPage';
@@ -93,6 +94,7 @@ export default function App() {
         <Routes>
         {/* Public */}
         <Route path="/" element={<LandingPage />} />
+        <Route path="/developers" element={<DevelopersPage />} />
         <Route path="/login" element={<LoginPage />} />
 
         {/* Password recovery: public, for every role. */}
