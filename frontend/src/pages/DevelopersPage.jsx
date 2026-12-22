@@ -43,7 +43,7 @@ function DeveloperCard({ name, initials, linkedin }) {
         {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : initials}
       </span>
       <span className="min-w-0 flex-1 sm:mt-6 sm:w-full">
-        <span className="block text-lg font-bold leading-snug text-slate-900 sm:text-xl">{name}</span>
+        <span className="block text-lg font-bold leading-snug text-slate-900">{name}</span>
         <span className="mt-1 flex items-center gap-2 text-sm font-semibold text-blue-700 sm:mt-4">
           <LinkedInIcon className="h-4 w-4" /> LinkedIn
           <ArrowUpRight className="ml-auto h-5 w-5 text-slate-400 transition-colors group-hover:text-blue-700" aria-hidden="true" />
@@ -95,7 +95,7 @@ export default function DevelopersPage() {
         </section>
 
         <section aria-label="Developers" className="relative z-10 -mt-20 px-4 pb-20 md:-mt-24 md:px-8">
-          <ul className="mx-auto grid max-w-7xl gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+          <ul className="mx-auto grid max-w-7xl gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-5">
             {DEVELOPERS.map((dev) => (
               <li key={dev.linkedin}>
                 <DeveloperCard {...dev} />

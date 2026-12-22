@@ -36,6 +36,7 @@ private val developers = listOf(
     Developer("Dhanusha Baskaran", "DB", "dhanusha-baskaran-6bb877297"),
     Developer("Suganya M", "SM", "suganya-m-b76059325"),
     Developer("Lavanya S V", "LS", "lavanya-s-v-30296a2a5"),
+    Developer("Sangameshwari K", "SK", "sangameshwari-k-36aa4435a"),
 )
 
 /** The team behind the app, opened from the sign-in screen. Each row opens a LinkedIn profile. */

@@ -11,4 +11,5 @@ export const DEVELOPERS = [
   { name: 'Dhanusha Baskaran', initials: 'DB', linkedin: profile('dhanusha-baskaran-6bb877297') },
   { name: 'Suganya M', initials: 'SM', linkedin: profile('suganya-m-b76059325') },
   { name: 'Lavanya S V', initials: 'LS', linkedin: profile('lavanya-s-v-30296a2a5') },
+  { name: 'Sangameshwari K', initials: 'SK', linkedin: profile('sangameshwari-k-36aa4435a') },
 ];
