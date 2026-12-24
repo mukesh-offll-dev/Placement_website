@@ -27,8 +27,8 @@ fun releaseSetting(key: String): String? =
     System.getenv("RELEASE_" + key.uppercase().replace(".", "_")) ?: localProps.getProperty("release.$key")
 val releaseStoreFile = releaseSetting("storeFile")
 // CI numbers every build (APP_VERSION_CODE / APP_VERSION_NAME) so the in-app updater sees each one as newer.
-val appVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 3
-val appVersionName = System.getenv("APP_VERSION_NAME") ?: "1.1.1"
+val appVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 2007
+val appVersionName = System.getenv("APP_VERSION_NAME") ?: "2.0.7"
 // The web app host, used for "share job" links and the password-reset link.
 val webHost = System.getenv("APP_WEB_HOST") ?: localProps.getProperty("web.host") ?: "placement-cell-sandbox.vercel.app"
 // Release tag family the in-app updater follows: mobile-b (sandbox) or mobile-prod-b (production).
