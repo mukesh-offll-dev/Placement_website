@@ -36,12 +36,12 @@ val updateTagPrefix = System.getenv("APP_UPDATE_TAG_PREFIX") ?: "mobile-b"
 
 android {
     namespace = "com.gces.placement.student"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.gces.placement.student"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
         buildConfigField("String", "WEB_HOST", "\"$webHost\"")
